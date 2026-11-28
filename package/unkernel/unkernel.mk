@@ -15,6 +15,9 @@ ifneq ($(UNKERNEL_KEY),)
 UNKERNEL_VERSION = $(UNKERNEL_KEY)
 UNKERNEL_SITE = https://github.com/SteffenDE/nerves_system_unkernel/releases/download/unkernel-$(UNKERNEL_VERSION)
 UNKERNEL_SOURCE = unkernel-$(UNKERNEL_VERSION).wasm
+# Built in CI, so its hash cannot be in unkernel.hash. EXTRACT_CMDS checks
+# it against unkernel.lock's wasm_sha256 instead.
+BR_NO_CHECK_HASH_FOR += $(UNKERNEL_SOURCE)
 else
 UNKERNEL_VERSION = 0.2.0-261127-3b71fa5
 UNKERNEL_SITE = https://github.com/pithings/unkernel/releases/download/v$(UNKERNEL_VERSION)
@@ -36,8 +39,9 @@ endif
 # it cannot be in unkernel.hash).
 define UNKERNEL_EXTRACT_CMDS
 	cp $(UNKERNEL_INPUT) $(@D)/unkernel-input.wasm
-	$(if $(and $(UNKERNEL_SHA256),$(if $(UNKERNEL_CUSTOM_WASM),,y)),
-		echo "$(UNKERNEL_SHA256)  $(@D)/unkernel-input.wasm" | sha256sum -c -)
+	if [ -n "$(UNKERNEL_SHA256)" ] && [ -z "$(UNKERNEL_CUSTOM_WASM)" ]; then \
+		echo "$(UNKERNEL_SHA256)  $(@D)/unkernel-input.wasm" | sha256sum -c -; \
+	fi
 endef
 
 define UNKERNEL_BUILD_CMDS
