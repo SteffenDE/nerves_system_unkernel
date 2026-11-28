@@ -32,7 +32,9 @@ SPDX-License-Identifier = "CC0-1.0"
 # Host tools (Node and browser)
 [[annotations]]
 path = [
- "host/**"
+ "priv/host/**",
+ "lib/**",
+ "example-gallery/**"
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "None"

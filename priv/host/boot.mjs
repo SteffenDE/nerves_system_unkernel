@@ -2,6 +2,8 @@
 // nerves-unkernel: run nerves_system_unkernel firmware in Node or a browser.
 //
 //   nerves-unkernel image app.fw -o app.img     write a disk image for HTTP hosts
+//   nerves-unkernel pack app.fw|app.img -o NAME  write NAME.data and NAME.json, a compact
+//                                                image for static hosting (extents.mjs)
 //   nerves-unkernel run app.img|app.fw [opts]    boot in this terminal (Ctrl-] quits)
 //   nerves-unkernel serve app.img|app.fw [opts]  serve the browser page
 //   nerves-unkernel check app.img|app.fw --expect REGEX [opts]
@@ -16,12 +18,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createKernel, directBackend, openDisk } from "unkernel/node";
-import { fwToImage, writePrefetchHeader } from "./image.mjs";
+import { fwToImage, packImage, writePrefetchHeader } from "./image.mjs";
 import { nervesBoot } from "./nerves-loader.mjs";
 import { serve } from "./serve.mjs";
 
 const usage = `usage:
   nerves-unkernel image app.fw -o app.img
+  nerves-unkernel pack app.fw|app.img -o NAME
   nerves-unkernel run app.img|app.fw [--mem MiB] [--snapshot] [--net] [--append ARGS] [--sdk-kernel]
   nerves-unkernel serve app.img|app.fw [--host ADDR] [--port N] [--log]
   nerves-unkernel check app.img|app.fw --expect REGEX [--fail REGEX] [--timeout S] [--quiet] [run options]`;
@@ -131,6 +134,10 @@ if (cmd === "image") {
   fwToImage(opts._[0], opts.out);
   const prefetch = writePrefetchHeader(opts.out);
   console.log(`${opts.out}: ${prefetch ? `prefetch ${(prefetch / 1048576).toFixed(1)} MiB` : "no erofs in partition 1, no prefetch header"}`);
+} else if (cmd === "pack") {
+  if (!opts.out) throw new Error("pack: -o NAME is required");
+  const { size, dataSize } = packImage(diskImage(opts._[0]), opts.out);
+  console.log(`${opts.out}.data: ${(dataSize / 1048576).toFixed(1)} MiB of a ${(size / 1048576).toFixed(1)} MiB disk`);
 } else if (cmd === "run") {
   await run(opts);
 } else if (cmd === "check") {

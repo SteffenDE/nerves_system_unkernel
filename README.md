@@ -14,7 +14,7 @@ earlier prototype image, not yet with this system's artifact.
 | Layer | On hardware (for example qemu_aarch64) | Here |
 | --- | --- | --- |
 | Kernel | Linux built by Buildroot | unkernel's prebuilt `unkernel.wasm`, downloaded by `package/unkernel` |
-| Boot loader | little_loader or U-Boot | `host/nerves-loader.mjs`, run by the host |
+| Boot loader | little_loader or U-Boot | `priv/host/nerves-loader.mjs`, run by the host |
 | Disk | virtio or eMMC (`/dev/vda`, `/dev/mmcblk0`) | an image file or HTTP URL attached as `/dev/wda` |
 | Console | `ttyAMA0` | `hvc0` |
 | Root file system | squashfs | erofs with zstd |
@@ -92,7 +92,7 @@ reason.
 
 ### Boot
 
-The host loader (`host/nerves-loader.mjs`) runs before the kernel:
+The host loader (`priv/host/nerves-loader.mjs`) runs before the kernel:
 
 1. Read the Nerves KV store and pick `nerves_fw_active`.
 2. If `upgrade_available=1`, count the boot. After 3 boots without
@@ -113,15 +113,22 @@ Add the system to an app like any other Nerves system:
 MIX_TARGET=unkernel mix firmware
 ```
 
-The host tools in `host/` need Node 24 and fwup:
+The system adds Mix tasks that boot the app's firmware on unkernel. They
+need Node.js 24 or later and fwup. On first use they install their Node
+tools (`priv/host`) into `~/.cache/nerves_system_unkernel`.
 
 ```sh
-cd host && npm install
-node boot.mjs run app.fw                       # boot in this terminal; Ctrl-] quits
-node boot.mjs image app.fw -o app.img          # disk image with a prefetch header
-node boot.mjs serve app.img --host 0.0.0.0     # browser page at http://HOST:8080/
-node boot.mjs check app.img --expect 'REGEX'   # boot headless; exit 0 when the console matches
+export MIX_TARGET=unkernel
+mix nerves.unkernel.run                          # boot in this terminal; Ctrl-] quits
+mix nerves.unkernel.check --expect 'REGEX'       # boot headless; succeed when the console matches
+mix nerves.unkernel.image -o app.img             # disk image that keeps changes between runs
+mix nerves.unkernel.run --firmware app.img       # boot that image
+mix nerves.unkernel.serve --host 0.0.0.0         # browser page at http://HOST:8080/
+mix nerves.unkernel.pack -o site/app             # compact image for static hosting (app.data, app.json)
 ```
+
+`mix help nerves.unkernel.run` and the others list all options. The same
+tools work without Mix: `node priv/host/boot.mjs` takes the same subcommands.
 
 The browser page needs JSPI: Chrome or Edge 137+, Firefox 153+, or Safari 27+.
 It reads the image lazily over HTTP. The prefetch header written by `image`
@@ -132,6 +139,27 @@ For faster boots, start the release with `-mode interactive` instead of
 `-mode embedded` in the app's `rel/vm.args.eex`. Embedded mode loads every
 module at startup, and the BEAM JIT compiles each one under emulation.
 
+## Example gallery
+
+`example-gallery/` builds projects from
+[nerves_examples](https://github.com/nerves-project/nerves_examples) for this
+system and publishes them as a static site, where each example boots in the
+browser. `example-gallery/examples.exs` lists the examples. Examples that need
+hardware (GPIO, Wi-Fi, a display) are not included yet.
+
+```sh
+elixir example-gallery/build.exs path/to/nerves_examples _site [NAME...]
+```
+
+For each example, `build.exs` adds an `:unkernel` target to a copy of the
+project and switches the release to `-mode interactive`. It builds the
+firmware, boots it with `mix nerves.unkernel.check` and packs it with
+`mix nerves.unkernel.pack`. A fwup disk image is about 380 MB, mostly empty
+partitions. The packed `.data` file holds only the non-zero blocks, about
+20 MB per example, so the site fits GitHub Pages. The boot page
+(`priv/host/web/index.html`) fetches it in one request and keeps the device's
+writes in IndexedDB.
+
 ## CI
 
 `.github/workflows/ci.yml` builds the system with
@@ -140,9 +168,10 @@ module at startup, and the BEAM JIT compiles each one under emulation.
 1. Build `test/smoke` against the new system artifact. The smoke firmware
    checks the platform, the erofs root and the ext4 `/root`, increments a boot
    counter in `/root`, prints `SMOKE: ok boots=N` and powers off.
-2. Run the loader test (`host/test-loader.mjs`).
-3. Boot the image twice with `boot.mjs check`. The second boot must report
-   `boots=2`.
+2. Run the loader test (`priv/host/test-loader.mjs`).
+3. Boot the image twice with `mix nerves.unkernel.check`. The second boot
+   must report `boots=2`.
+4. Build the example gallery. On pushes to `main`, deploy it to GitHub Pages.
 
 Tags (`v*`) create a draft GitHub release with the system archive, which
 `artifact_sites` in `mix.exs` downloads from.
@@ -158,7 +187,7 @@ Results from 2026-11-28, on an x86-64 Linux build host.
 | --- | --- |
 | `mix nerves.artifact.build` (Buildroot in Docker) | builds in about 22 minutes; the archive is 173 MB |
 | `mix firmware` for `test/smoke` (Nerves 2.0.0-pre.10) | erofs root file system with the zstd flags above |
-| `host/test-loader.mjs` | slot selection and fallback after 3 unvalidated boots |
+| `priv/host/test-loader.mjs` | slot selection and fallback after 3 unvalidated boots |
 | `boot.mjs check`, first boot | passes in 9.0 s: kernel from the image, erofs root, `/root` formatted as ext4 on first boot |
 | `boot.mjs check`, second boot of the same image | passes in 9.0 s with `boots=2`: data in `/root` persists |
 | Time to IEx, `-mode interactive`, earlier prototype image | 3.6 s on an iPhone (Safari, over Tailscale HTTPS), 7.5-8.8 s in headless Chrome and about 10 s in Node on the build host |

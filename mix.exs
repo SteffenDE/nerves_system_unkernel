@@ -139,9 +139,17 @@ defmodule NervesSystemUnkernel.MixProject do
   end
 
   defp package_files do
+    # lib/ and priv/ hold the mix nerves.unkernel.* tasks and their Node
+    # tools. They are not part of the system artifact's checksum, so changing
+    # them does not rebuild the system.
     [
       "CHANGELOG.md",
       "checksum.exs",
+      "lib",
+      "priv/host/*.mjs",
+      "priv/host/package.json",
+      "priv/host/package-lock.json",
+      "priv/host/web",
       "LICENSES",
       "README.md",
       "REUSE.toml",

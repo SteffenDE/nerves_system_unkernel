@@ -13,6 +13,7 @@
   header { display: flex; gap: 12px; align-items: center; padding: 8px 16px;
     border-bottom: 1px solid #30363d; flex-wrap: wrap; }
   header b { color: var(--accent); }
+  header a { color: var(--muted); text-decoration: none; }
   #status { color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
   button { background: #21262d; color: var(--fg); border: 1px solid #30363d;
     border-radius: 6px; padding: 4px 10px; cursor: pointer; }
@@ -21,7 +22,8 @@
 </head>
 <body>
 <header>
-  <b>Nerves on unkernel</b>
+  <a id="back" href="./" hidden>← Gallery</a>
+  <b id="title">Nerves on unkernel</b>
   <span id="status">loading…</span>
   <span style="flex:1"></span>
   <button id="reset" title="Drop the saved changes to the disk image">Reset disk</button>
@@ -30,13 +32,26 @@
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
 <script type="module">
-import { checkSupport, createKernel, openHttpDisk, resetHttpDisk } from "./unkernel/web.mjs";
+import * as sdk from "./unkernel/web.mjs";
 import { nervesBoot } from "./nerves-loader.mjs";
+import { openExtentDisk } from "./extents.mjs";
 
+const { checkSupport, createKernel, openHttpDisk, resetHttpDisk } = sdk;
+
+// ?img=URL      a raw disk image, read with Range requests (boot.mjs serve)
+// ?extents=NAME a compact image, NAME.json + NAME.data (boot.mjs pack; the gallery)
+// ?title=TEXT   the page title; ?gallery=1 shows a link back to the gallery
+// ?mem=MiB      guest memory (512)
 const params = new URLSearchParams(location.search);
-const image = params.get("img") ?? "firmware.img";
+const extents = params.get("extents");
+const image = extents ?? params.get("img") ?? "firmware.img";
 const mem = Number(params.get("mem") ?? 512);
 const diskName = `nerves-unkernel:${image}`;
+if (params.get("title")) {
+  document.getElementById("title").textContent = params.get("title");
+  document.title = `${params.get("title")} · Nerves on unkernel`;
+}
+document.getElementById("back").hidden = !params.get("gallery");
 const status = document.getElementById("status");
 const setStatus = (s) => { status.textContent = s; };
 
@@ -60,7 +75,10 @@ if (!support.ok) {
 }
 
 const t0 = performance.now();
-const disk = await openHttpDisk(image, { name: diskName });
+setStatus("downloading firmware…");
+const disk = extents
+  ? await openExtentDisk(sdk, extents, { name: diskName })
+  : await openHttpDisk(image, { name: diskName });
 const { slot, cmdline, kernel } = await nervesBoot(disk, { log: (m) => term.writeln(`[loader] ${m}`) });
 setStatus(`slot ${slot} · ${cmdline}`);
 
@@ -71,10 +89,10 @@ const dec = new TextDecoder();
 let seenIex = false;
 vm.onOutput((bytes) => {
   term.write(bytes);
-  if (!seenIex && dec.decode(bytes).includes("Interactive Elixir")) {
+  if (!seenIex && /Interactive Elixir|Eshell V|LFE Shell/.test(dec.decode(bytes))) {
     seenIex = true;
     window.iexAt = (performance.now() - t0) / 1000;
-    setStatus(`slot ${slot} · IEx after ${window.iexAt.toFixed(1)} s · ${cmdline}`);
+    setStatus(`slot ${slot} · shell after ${window.iexAt.toFixed(1)} s · ${cmdline}`);
   }
 });
 term.onData((d) => vm.write(d));

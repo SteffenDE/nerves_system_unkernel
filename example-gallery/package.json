@@ -1,0 +1,6 @@
+{
+  "name": "nerves-unkernel-example-gallery",
+  "private": true,
+  "description": "Pins the unkernel web SDK that the gallery site ships",
+  "dependencies": { "unkernel": "0.2.0-261127-3b71fa5" }
+}

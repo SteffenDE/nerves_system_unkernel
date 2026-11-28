@@ -35,4 +35,6 @@ nerves_system_unkernel-*.tar
 /checksum.exs
 
 # Host tools
-/host/node_modules/
+/priv/host/node_modules/
+/example-gallery/node_modules/
+/example-gallery/_site/

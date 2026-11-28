@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: None
+# SPDX-License-Identifier: CC0-1.0
+
+name: Set up host tools
+description: >
+  Elixir, nerves_bootstrap, Node, fwup and mkfs.erofs (ci/mkfs.erofs), plus
+  the nerves_system_unkernel artifact from this workflow run as NERVES_SYSTEM.
+inputs:
+  otp-version:
+    required: true
+  elixir-version:
+    required: true
+  nerves-bootstrap-version:
+    required: true
+  fwup-version:
+    required: true
+  node-version:
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: erlef/setup-beam@v1
+      with:
+        otp-version: ${{ inputs.otp-version }}
+        elixir-version: ${{ inputs.elixir-version }}
+        version-type: strict
+    - uses: actions/setup-node@v5
+      with:
+        node-version: ${{ inputs.node-version }}
+    - name: Install fwup and nerves_bootstrap
+      shell: bash
+      env:
+        FWUP_VERSION: ${{ inputs.fwup-version }}
+        NERVES_BOOTSTRAP_VERSION: ${{ inputs.nerves-bootstrap-version }}
+      run: |
+        curl -fsSLO "https://github.com/fwup-home/fwup/releases/download/v${FWUP_VERSION}/fwup_${FWUP_VERSION}_amd64.deb"
+        sudo apt-get install -y "./fwup_${FWUP_VERSION}_amd64.deb"
+        rm "fwup_${FWUP_VERSION}_amd64.deb"
+        mix archive.install hex nerves_bootstrap "$NERVES_BOOTSTRAP_VERSION" --force
+        echo "$GITHUB_WORKSPACE/ci" >> "$GITHUB_PATH"
+    - name: Download system artifact
+      uses: actions/download-artifact@v7
+      with:
+        pattern: "*-${{ github.sha }}"
+        path: ${{ runner.temp }}/system-artifact
+        merge-multiple: true
+    - name: Extract system artifact
+      shell: bash
+      run: |
+        archive=$(find "$RUNNER_TEMP/system-artifact" -name 'nerves_system_unkernel-*.tar.*' | head -1)
+        test -n "$archive" || { echo "no system archive in the build artifact"; find "$RUNNER_TEMP/system-artifact"; exit 1; }
+        mkdir -p "$RUNNER_TEMP/nerves_system_unkernel"
+        tar xf "$archive" --strip-components=1 -C "$RUNNER_TEMP/nerves_system_unkernel"
+        echo "NERVES_SYSTEM=$RUNNER_TEMP/nerves_system_unkernel" >> "$GITHUB_ENV"
