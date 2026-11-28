@@ -1,2 +1,3 @@
-# Pins the unkernel build (scripts/unkernel.sh lock). Not pinned yet:
-# package/unkernel uses the upstream release the submodule started from.
+commit=3b71fa5637821e8db851a5cd63a7899c9eefe0c3
+key=3b71fa563782-db7907b3
+wasm_sha256=dff4e7e20ad12d73b85f3e6cc55346c46687d2e67159cc8a48a344d5b25724a4

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Build unkernel from the `unkernel` submodule with `unkernel-patches/`
+  (scripts/unkernel.sh), pinned by `unkernel.lock`. The kernel adds a
+  software watchdog (`/dev/watchdog0` for nerves_heart), the LED class with
+  `/dev/uleds`, and gpiolib with gpio-sim. The host tools use the SDK built
+  from the same commit.
+
 ## v0.1.0
 
 First release. A Nerves system for unkernel: Linux 7.3 compiled to

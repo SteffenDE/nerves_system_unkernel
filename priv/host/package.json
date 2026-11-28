@@ -5,7 +5,13 @@
   "description": "Run nerves_system_unkernel firmware in Node or a browser",
   "license": "Apache-2.0",
   "type": "module",
-  "bin": { "nerves-unkernel": "./boot.mjs" },
-  "engines": { "node": ">=24" },
-  "dependencies": { "unkernel": "0.2.0-261127-3b71fa5" }
+  "bin": {
+    "nerves-unkernel": "./boot.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "unkernel": "https://github.com/SteffenDE/nerves_system_unkernel/releases/download/unkernel-3b71fa563782-db7907b3/unkernel-sdk-3b71fa563782-db7907b3.tgz"
+  }
 }
