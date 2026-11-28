@@ -38,3 +38,5 @@ nerves_system_unkernel-*.tar
 /priv/host/node_modules/
 /example-gallery/node_modules/
 /example-gallery/_site/
+/.unkernel-work/
+/.unkernel-out/

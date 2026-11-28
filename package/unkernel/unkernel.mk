@@ -4,9 +4,22 @@
 #
 ################################################################################
 
+# The kernel bundle built from the `unkernel` submodule with
+# unkernel-patches/ (scripts/unkernel.sh), pinned by unkernel.lock: the
+# GitHub release unkernel-<key> of this repository. Without unkernel.lock,
+# the upstream release the submodule started from.
+UNKERNEL_LOCK = $(NERVES_DEFCONFIG_DIR)/unkernel.lock
+UNKERNEL_KEY = $(shell sed -n 's/^key=//p' $(UNKERNEL_LOCK) 2>/dev/null)
+UNKERNEL_SHA256 = $(shell sed -n 's/^wasm_sha256=//p' $(UNKERNEL_LOCK) 2>/dev/null)
+ifneq ($(UNKERNEL_KEY),)
+UNKERNEL_VERSION = $(UNKERNEL_KEY)
+UNKERNEL_SITE = https://github.com/SteffenDE/nerves_system_unkernel/releases/download/unkernel-$(UNKERNEL_VERSION)
+UNKERNEL_SOURCE = unkernel-$(UNKERNEL_VERSION).wasm
+else
 UNKERNEL_VERSION = 0.2.0-261127-3b71fa5
 UNKERNEL_SITE = https://github.com/pithings/unkernel/releases/download/v$(UNKERNEL_VERSION)
 UNKERNEL_SOURCE = unkernel-up.wasm
+endif
 UNKERNEL_LICENSE = GPL-2.0-only (Linux and kernel patches), GPL-2.0-or-later (kwemu)
 UNKERNEL_INSTALL_TARGET = YES
 UNKERNEL_INSTALL_IMAGES = YES
@@ -19,8 +32,12 @@ UNKERNEL_INPUT = $(UNKERNEL_DL_DIR)/$(UNKERNEL_SOURCE)
 endif
 
 # The download is a single .wasm file, not an archive.
+# unkernel.lock records the bundle's SHA-256 (the asset is built in CI, so
+# it cannot be in unkernel.hash).
 define UNKERNEL_EXTRACT_CMDS
 	cp $(UNKERNEL_INPUT) $(@D)/unkernel-input.wasm
+	$(if $(and $(UNKERNEL_SHA256),$(if $(UNKERNEL_CUSTOM_WASM),,y)),
+		echo "$(UNKERNEL_SHA256)  $(@D)/unkernel-input.wasm" | sha256sum -c -)
 endef
 
 define UNKERNEL_BUILD_CMDS

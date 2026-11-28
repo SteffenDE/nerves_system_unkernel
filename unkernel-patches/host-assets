@@ -1,0 +1,5 @@
+# The unkernel npm release whose host-side GL renderer (virgl.mjs, virgl.wasm)
+# and Vulkan translator (kwvk-naga.wasm) go into our SDK build. Building them
+# needs Emscripten and Rust; they do not depend on the kernel. Update it when
+# the submodule moves past a release that changed them.
+unkernel@0.2.0-261127-3b71fa5

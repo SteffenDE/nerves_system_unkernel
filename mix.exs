@@ -136,7 +136,9 @@ defmodule NervesSystemUnkernel.MixProject do
       "post-build.sh",
       "post-createfs.sh",
       "rootfs_overlay",
-      "scripts"
+      "scripts",
+      "unkernel.lock",
+      "unkernel-patches"
     ]
   end
 

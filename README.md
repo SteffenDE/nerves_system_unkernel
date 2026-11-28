@@ -25,33 +25,61 @@ aarch64 toolchain. OTP's BEAM runs with its aarch64 JIT.
 
 ### Kernel
 
-Buildroot does not build a kernel (`BR2_LINUX_KERNEL` is off).
-`package/unkernel` downloads the pinned `unkernel-up.wasm` from unkernel's
-GitHub release and checks its SHA-256. `scripts/mkunkernelimg.py` then drops
-the bundle sections that a Nerves boot does not use: the base initramfs, the
-data disk template and the default command line. It writes two files:
+The kernel is built from the `unkernel` submodule
+([pithings/unkernel](https://github.com/pithings/unkernel)) with the patches
+in `unkernel-patches/`, outside Buildroot. Buildroot's `linux` package
+assumes the target architecture and toolchain, but this kernel is
+WebAssembly, built with clang 22, Zig 0.16 and a patched LLVM 22 `wasm-ld`.
 
-- `images/unkernel.wasm`: the stripped module, 8.3 MB from the release's 9.9 MB.
-- `images/unkernel.img`: the same module gzipped (2.7 MB) behind a 32-byte
-  `NERVESKW` header. fwup writes it to the kernel slot of the active firmware
-  slot, so a firmware update also updates the kernel.
+| Path | What |
+| --- | --- |
+| `unkernel/` | git submodule, bumped weekly by Dependabot |
+| `unkernel-patches/*.patch` | patches to unkernel, applied with `git am` |
+| `unkernel-patches/nerves.config` | extra kernel options (softdog, LED class and `uleds`, gpiolib with `gpio-sim`) |
+| `unkernel-patches/host-assets` | the unkernel npm release whose GL and Vulkan host assets go into our SDK build |
+| `scripts/unkernel.sh` | builds the kernel bundle and the SDK, computes the build key, pins it |
+| `unkernel.lock` | the pinned build: key and SHA-256 of the kernel bundle |
 
-`BR2_PACKAGE_UNKERNEL_CUSTOM_WASM` takes a path to a locally built
-`unkernel.wasm` instead of the release download.
+The build key is the submodule commit plus a hash of `unkernel-patches/`
+and the build script. CI (`unkernel` job) builds each key once, in
+`scripts/unkernel.Dockerfile`, and publishes the GitHub release
+`unkernel-<key>` with two assets:
 
-Building unkernel from source inside Buildroot is not planned for now:
+- `unkernel-<key>.wasm`: the kernel bundle, including the base initramfs
+  that holds `kwbox`.
+- `unkernel-sdk-<key>.tgz`: the JavaScript SDK built from the same commit.
+  The kernel imports host functions from the SDK, so the two must match.
+  `priv/host` and `example-gallery` depend on this tarball.
 
-- It needs Zig 0.16, clang 22 and a patched LLVM 22 `wasm-ld`. Buildroot's
-  `linux` package assumes the target architecture and toolchain, which do not
-  apply here.
-- unkernel's first build takes about 12 minutes and 5 GiB, most of it for
-  `wasm-ld`.
-- The kernel does not depend on the user space. The same `unkernel.wasm` boots
-  any aarch64 root file system, so a prebuilt kernel loses nothing.
+`package/unkernel` downloads the bundle that `unkernel.lock` pins and checks
+its SHA-256, so building the system needs no WebAssembly toolchain. Without
+a pinned key it uses the upstream release the submodule started from.
+`scripts/mkunkernelimg.py` then extracts `kwbox` and drops the bundle
+sections a Nerves boot does not use (base initramfs, data disk template,
+default command line). It writes:
 
-Kernel configuration changes, such as a watchdog driver, should go to
-unkernel's `kw_defconfig` upstream. A custom build can be used through
-`BR2_PACKAGE_UNKERNEL_CUSTOM_WASM` until then.
+- `images/unkernel.wasm`: the stripped module.
+- `images/unkernel.img`: the same module gzipped behind a 32-byte `NERVESKW`
+  header. fwup writes it to the kernel slot of the active firmware slot, so a
+  firmware update also updates the kernel.
+
+`BR2_PACKAGE_UNKERNEL_CUSTOM_WASM` takes a path to a locally built bundle
+instead.
+
+#### Updating unkernel
+
+1. Change the submodule (`git -C unkernel checkout COMMIT`) or
+   `unkernel-patches/`. Dependabot opens a weekly PR for the submodule.
+2. Make the patches apply: `scripts/unkernel.sh docker-build out` builds
+   locally (it needs Docker); fix or refresh the patches with
+   `git format-patch` from a tree with them applied.
+3. Push to a branch of this repository. CI builds and publishes
+   `unkernel-<key>`. Dependabot's own runs only test the build.
+4. Run `scripts/unkernel.sh lock` and commit `unkernel.lock`,
+   `priv/host/package*.json` and `example-gallery/package*.json`. CI's
+   `unkernel-lock` job fails until this is done.
+5. If the bump crosses an unkernel release that changed the GL renderer or
+   the Vulkan translator, update `unkernel-patches/host-assets`.
 
 ### Root file system
 

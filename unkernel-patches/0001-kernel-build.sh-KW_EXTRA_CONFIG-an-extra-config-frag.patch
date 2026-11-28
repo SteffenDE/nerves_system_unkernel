@@ -1,0 +1,44 @@
+From c6f8315c5225b122e1550bdb47c38827a205c79c Mon Sep 17 00:00:00 2001
+From: nerves_system_unkernel <nerves_system_unkernel@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 10:05:58 +0000
+Subject: [PATCH] kernel/build.sh: KW_EXTRA_CONFIG, an extra config fragment
+
+Embedders (nerves_system_unkernel) need a few more drivers than
+kw_defconfig enables, such as a software watchdog and the LED class.
+KW_EXTRA_CONFIG names a fragment that is applied after the others to both
+kernels and verified by check_config.
+---
+ kernel/build.sh | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/kernel/build.sh b/kernel/build.sh
+index 5871809..8ef00a5 100755
+--- a/kernel/build.sh
++++ b/kernel/build.sh
+@@ -98,6 +98,8 @@
+ #   KOUT=dir       UP kernel build output (default: vendor/build/kernel)
+ #   KOUT_SMP=dir   SMP kernel build output (default: vendor/build/kernel-smp)
+ #   LINUX_REPO=url where a fresh kernel tree fetches $LINUX_BASE from (default: kernel.org)
++#   KW_EXTRA_CONFIG=path  a config fragment applied after kw_defconfig (and
++#                  kw_smp.config) to both kernels, e.g. drivers an embedder needs
+ #   WASM_OPT=path  wasm-opt for the 32-bit lowering (default: vendor/toolchain/binaryen,
+ #                  then PATH); `lower` redoes only that step on existing vmlinux files
+ set -euo pipefail
+@@ -335,6 +337,14 @@ build_kernel() {
+ 	fi
+ 	[ -x "$toolchain/wasm-ld" ] || build_toolchain
+ 	prepare_kernel_tree
++	# KW_EXTRA_CONFIG: one more config fragment, last, copied into the tree's
++	# arch/wasm/configs/ (only when it changed, so an unchanged one does not
++	# force a reconfigure); check_config verifies its options like the others.
++	if [ -n "${KW_EXTRA_CONFIG:-}" ]; then
++		cmp -s "$KW_EXTRA_CONFIG" "$ksrc/arch/wasm/configs/kw_extra.config" ||
++			cp "$KW_EXTRA_CONFIG" "$ksrc/arch/wasm/configs/kw_extra.config"
++		frags+=(kw_extra.config)
++	fi
+ 	kernel_stamps
+ 	kwemu="$(kwemu_obj "$variant")" || exit 1
+ 	local make_cmd=(make -C "$ksrc" O="$out" ARCH=wasm
+-- 
+2.53.0
+

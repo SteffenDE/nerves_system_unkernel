@@ -15,6 +15,11 @@ path = [
  "CHANGELOG.md",
  ".github/**",
  "ci/**",
+ ".gitmodules",
+ "unkernel.lock",
+ "unkernel-patches/nerves.config",
+ "unkernel-patches/host-assets",
+ "scripts/unkernel.Dockerfile",
  "test/**"
 ]
 precedence = "aggregate"
@@ -81,3 +86,12 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "None"
 SPDX-License-Identifier = "CC0-1.0"
 
+
+# Patches to unkernel follow unkernel's license.
+[[annotations]]
+path = [
+ "unkernel-patches/*.patch"
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "None"
+SPDX-License-Identifier = "GPL-2.0-or-later"

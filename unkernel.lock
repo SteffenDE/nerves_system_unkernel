@@ -1,0 +1,2 @@
+# Pins the unkernel build (scripts/unkernel.sh lock). Not pinned yet:
+# package/unkernel uses the upstream release the submodule started from.

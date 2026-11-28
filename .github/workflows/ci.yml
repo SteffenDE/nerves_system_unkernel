@@ -25,6 +25,75 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Build unkernel (the submodule plus unkernel-patches/) once per build key
+  # and publish it as the release unkernel-<key>, which unkernel.lock pins.
+  unkernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: write
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+      - id: key
+        name: Build key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          key=$(scripts/unkernel.sh key)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          if gh release view "unkernel-$key" >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "Release unkernel-$key exists; nothing to build."
+          fi
+      - name: Restore the unkernel toolchain and downloads
+        if: steps.key.outputs.published != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .unkernel-work/vendor/toolchain
+            .unkernel-work/vendor/downloads
+          key: unkernel-toolchain-${{ hashFiles('unkernel-patches/**', 'scripts/unkernel.Dockerfile') }}-${{ steps.key.outputs.key }}
+          restore-keys: unkernel-toolchain-
+      - name: Build
+        if: steps.key.outputs.published != 'true'
+        run: scripts/unkernel.sh docker-build out
+      - name: Save the unkernel toolchain and downloads
+        if: steps.key.outputs.published != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            .unkernel-work/vendor/toolchain
+            .unkernel-work/vendor/downloads
+          key: unkernel-toolchain-${{ hashFiles('unkernel-patches/**', 'scripts/unkernel.Dockerfile') }}-${{ steps.key.outputs.key }}
+      - name: Upload the build
+        if: steps.key.outputs.published != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unkernel-${{ steps.key.outputs.key }}
+          path: out
+      # Dependabot's runs have a read-only token: they only show whether the
+      # patches still apply and the build works.
+      - name: Publish the release
+        if: steps.key.outputs.published != 'true' && github.event_name == 'push' && github.actor != 'dependabot[bot]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.key.outputs.key }}
+        run: |
+          gh release create "unkernel-$KEY" out/* --prerelease --target "$GITHUB_SHA" \
+            --title "unkernel $KEY" \
+            --notes "unkernel $(git -C unkernel rev-parse HEAD) with unkernel-patches/ (scripts/unkernel.sh). Pinned by unkernel.lock."
+
+  # unkernel.lock must pin what the tree builds.
+  unkernel-lock:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - run: scripts/unkernel.sh check
+
   get-br-dependencies:
     runs-on: ubuntu-24.04
     steps:
@@ -125,7 +194,7 @@ jobs:
           path: ${{ runner.temp }}/site
 
   deploy-gallery:
-    needs: [gallery, boot-test]
+    needs: [gallery, boot-test, unkernel-lock]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
@@ -139,7 +208,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   deploy-package:
-    needs: [build-package, boot-test]
+    needs: [build-package, boot-test, unkernel-lock]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
