@@ -12,6 +12,6 @@
     "node": ">=24"
   },
   "dependencies": {
-    "unkernel": "https://github.com/SteffenDE/nerves_system_unkernel/releases/download/unkernel-3b71fa563782-57f2706d/unkernel-sdk-3b71fa563782-57f2706d.tgz"
+    "unkernel": "https://github.com/SteffenDE/nerves_system_unkernel/releases/download/unkernel-3b71fa563782-ebcaf06e/unkernel-sdk-3b71fa563782-ebcaf06e.tgz"
   }
 }

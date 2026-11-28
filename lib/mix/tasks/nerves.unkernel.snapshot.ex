@@ -25,6 +25,7 @@ defmodule Mix.Tasks.Nerves.Unkernel.Snapshot do
     * `-o PATH` - the snapshot file to write (required)
     * `--settle SECONDS` - wait after the match (default 4)
     * `--mem MIB` - guest memory (default 512)
+    * `--cpus N` - CPUs (default 1); the snapshot resumes only on as many
     * `--timeout SECONDS` - default 300
   """
   use Mix.Task

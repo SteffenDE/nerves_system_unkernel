@@ -15,9 +15,12 @@ defmodule Mix.Tasks.Nerves.Unkernel.Run do
 
     * `--firmware PATH` - a .fw file or disk image (default: the app's firmware)
     * `--mem MIB` - guest memory (default 512)
+    * `--cpus N` - CPUs for the SMP kernel, each in a thread of its own
+      (default 1)
     * `--net` - give the guest network access through the host's sockets
     * `--snapshot` - keep writes to a disk image in memory
     * `--append ARGS` - extra kernel command line arguments
+    * `--kernel PATH` - boot this unkernel bundle instead of the image's kernel
 
   Requires Node.js 24 or later and fwup.
   """

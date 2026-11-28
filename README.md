@@ -129,6 +129,31 @@ The host loader (`priv/host/nerves-loader.mjs`) runs before the kernel:
    to the kernel in the unkernel npm package.
 4. Boot with `console=hvc0` plus `<slot>.kernel_args`, no initramfs.
 
+### Several CPUs
+
+The kernel bundle holds unkernel's UP kernel plus a patch to its SMP kernel
+(`CONFIG_SMP`, kwemu with wasm atomics), which `scripts/unkernel.sh` builds
+from the same tree. The SDK applies the patch when more than one CPU is
+asked for; every CPU then runs in a thread of its own on one shared memory
+and takes 9 MiB of guest memory. In Node, `--cpus N` (`mix
+nerves.unkernel.run`, `check` and `snapshot`) does that. A snapshot resumes
+only on as many CPUs as it was taken on.
+
+Measured on 2026-11-28 in Node 24 on an 8-core arm64 Linux VM, with the
+gallery's `minimal` image and a compiled module that runs 8 loops of 20
+million iterations, one after the other and then as 8 tasks:
+
+| CPUs | Boot to IEx | 8 loops in a row | 8 loops as tasks |
+| --- | --- | --- | --- |
+| 1 | 4.3 s | 1.75-1.8 s | 1.75 s |
+| 2 | 3.9-4.8 s | 2.0-2.1 s | 1.0-1.1 s (1.6x) |
+| 4 | 3.8-4.0 s | 2.0-2.1 s | 0.6-0.7 s (2.7x) |
+| 8 | | 2.0-2.1 s | 0.36-0.43 s (4.4x) |
+
+More CPUs do not shorten boot, and single-threaded work is about 15%
+slower on the SMP kernel (one CPU boots the UP kernel). gpio-sim edge
+events reach circuits_gpio on 1, 2 and 4 CPUs.
+
 ### Guest agent
 
 `package/unkernel` also installs unkernel's guest tool `/usr/bin/kwbox`. It is
@@ -320,5 +345,7 @@ GitHub Actions workflow has not run yet.
   or emerge (hello_scenic needs cairo in the system).
 - CI tests for the page itself (the GPIO board and the screen). They were
   tested by hand in headless Chrome.
-- The SMP kernel (`unkernel-smp.wasm`). Two CPUs did not shorten boot to IEx
-  in a Node test.
+- Several CPUs on the boot page. The kernel bundle carries unkernel's SMP
+  kernel (below), but in a browser it needs worker mode, which takes only the
+  SDK's own disk kinds, not the page's extent disk, and a cross-origin
+  isolated page.

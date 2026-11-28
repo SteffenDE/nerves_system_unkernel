@@ -15,8 +15,8 @@ defmodule Mix.Tasks.Nerves.Unkernel.Check do
     * `--fail REGEX` - fail as soon as this matches
     * `--timeout SECONDS` - default 300
     * `--quiet` - do not print the console
-    * `--firmware PATH`, `--mem MIB`, `--net`, `--snapshot`, `--append ARGS` -
-      as for `mix nerves.unkernel.run`
+    * `--firmware PATH`, `--mem MIB`, `--cpus N`, `--net`, `--snapshot`,
+      `--append ARGS`, `--kernel PATH` - as for `mix nerves.unkernel.run`
   """
   use Mix.Task
 
