@@ -111,6 +111,11 @@ jobs:
           nerves-bootstrap-version: ${{ env.NERVES_BOOTSTRAP_VERSION }}
           fwup-version: ${{ env.FWUP_VERSION }}
           node-version: ${{ env.NODE_VERSION }}
+      # Examples with nerves_ssh refuse to build without a public key in
+      # ~/.ssh. The gallery devices cannot be reached over SSH (no inbound
+      # network), so a throwaway key does; the runner discards it.
+      - name: Throwaway SSH key
+        run: test -f ~/.ssh/id_ed25519.pub || ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed25519
       - name: Build gallery
         run: |
           export GALLERY_WORK_DIR="$RUNNER_TEMP/gallery-work"

@@ -179,6 +179,10 @@ hardware (GPIO, Wi-Fi, a display) are not included yet.
 elixir example-gallery/build.exs path/to/nerves_examples _site [NAME...]
 ```
 
+Examples that use nerves_ssh need a public key in `~/.ssh` to build, and
+embed it in their firmware as an authorized key. CI generates a throwaway
+key for this. A local build embeds yours.
+
 For each example, `build.exs` adds an `:unkernel` target to a copy of the
 project and switches the release to `-mode interactive`. It builds the
 firmware, boots it with `mix nerves.unkernel.check` and packs it with
