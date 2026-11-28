@@ -329,9 +329,89 @@ code {
 /* Boot page */
 
 .app {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
+}
+
+.terminal-col {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Extra keys for on-screen keyboards (index.html setupKeyBar), after
+   unkernel's key bar. */
+.key-bar {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+  border-top: 1px solid var(--line);
+  background: var(--panel-2);
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+  scrollbar-width: none;
+}
+
+.key-bar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Narrow screens: fade the right edge, so the bar reads as scrollable. */
+@media (max-width: 700px) {
+  .key-bar {
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  }
+}
+
+.key-bar button {
+  flex: 1 0 auto;
+  min-width: 36px;
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  font: 500 12.5px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  touch-action: manipulation;
+}
+
+.key-bar button.sym {
+  font: 16px/1 ui-monospace, SFMono-Regular, monospace;
+}
+
+.key-bar button:active {
+  background: var(--panel-2);
+}
+
+.key-bar button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.key-gap {
+  flex: none;
+  width: 1px;
+  margin: 8px 1px;
+  background: var(--line);
+}
+
+/* While the on-screen keyboard is up, the terminal gets the room that is left. */
+html.kb .top-bar,
+html.kb #devices,
+html.kb #devices-separator {
+  display: none !important;
 }
 
 .workspace {

@@ -153,6 +153,12 @@ has the framebuffer open. Keys pressed on the focused screen and the pointer
 go to the device through evdev (`/dev/input/event*`: keyboard, mouse and an
 absolute tablet).
 
+On touch devices, an extra-keys bar (after unkernel's page) appears above
+the on-screen keyboard: Esc, Tab, a latching Ctrl that applies to the next
+key, ^C, arrows, `| / - ~` and Paste. While the keyboard is up, the page
+hides its top bar and device panel so the terminal keeps the room that is
+left. `?keys=1` shows the bar always.
+
 `unkernel-hw` (`package/unkernel-hw`, started next to the agent) gives the
 device a virtual board, built from the kernel's own drivers:
 

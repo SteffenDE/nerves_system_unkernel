@@ -28,8 +28,28 @@
     </button>
   </header>
   <div class="workspace">
-    <div class="terminal-host">
-      <div class="terminal-root"><div class="terminal-container" id="term"></div></div>
+    <div class="terminal-col">
+      <div class="terminal-host">
+        <div class="terminal-root"><div class="terminal-container" id="term"></div></div>
+      </div>
+      <!-- Extra keys for on-screen keyboards (phones), after unkernel's page. -->
+      <nav class="key-bar" id="keys" aria-label="Extra keys" hidden>
+        <button type="button" data-key="esc">Esc</button>
+        <button type="button" data-key="tab">Tab</button>
+        <button type="button" data-key="ctrl" aria-pressed="false" title="Ctrl for the next key">Ctrl</button>
+        <button type="button" data-key="^c" title="Ctrl-C">^C</button>
+        <span class="key-gap"></span>
+        <button type="button" class="sym" data-key="left" aria-label="Left">←</button>
+        <button type="button" class="sym" data-key="up" aria-label="Up">↑</button>
+        <button type="button" class="sym" data-key="down" aria-label="Down">↓</button>
+        <button type="button" class="sym" data-key="right" aria-label="Right">→</button>
+        <span class="key-gap"></span>
+        <button type="button" class="sym" data-key="|">|</button>
+        <button type="button" class="sym" data-key="/">/</button>
+        <button type="button" class="sym" data-key="-">-</button>
+        <button type="button" class="sym" data-key="~">~</button>
+        <button type="button" data-key="paste">Paste</button>
+      </nav>
     </div>
     <div class="separator" id="devices-separator" hidden></div>
     <aside class="side-panel" id="devices" hidden>
@@ -79,6 +99,7 @@ const { checkSupport, createKernel, resetHttpDisk, domCodeToLinux, ABS_MAX, BTN_
 // ?title=TEXT   the page title; ?gallery=1 links the brand back to the gallery
 // ?source=URL   a GitHub link for the Source button
 // ?mem=MiB      guest memory (512)
+// ?keys=1       always show the extra-keys bar (normally: phones, keyboard up)
 // ?restore=ID   resume a snapshot saved in this browser (snapshots.mjs); the
 //               page removes the parameter again
 const params = new URLSearchParams(location.search);
@@ -230,10 +251,110 @@ vm.onOutput((bytes) => {
     setStatus(`Shell after ${window.iexAt.toFixed(1)} s · ${cmdline}`);
   }
 });
-term.onData((d) => vm.write(d));
+const keys = setupKeyBar();
+term.onData((d) => vm.write(keys.applyCtrl(d)));
 const resize = () => { fit.fit(); vm.resize(term.cols, term.rows); };
 addEventListener("resize", resize);
 resize();
+
+// --- Extra keys for on-screen keyboards, after unkernel's Keys.tsx --------
+// Esc, Tab, a latching Ctrl (it applies to the next key, also one typed on
+// the on-screen keyboard), ^C, arrows (Ctrl+arrow, and application cursor
+// mode), a few symbols and Paste. Shown on touch devices while the on-screen
+// keyboard is up: the terminal has the focus and the visual viewport is well
+// below the tallest seen at this width (?keys=1: always). While it is up the
+// page fits the visual viewport and hides the top bar and the device panel
+// (html.kb), so the terminal keeps the room that is left.
+function setupKeyBar() {
+  const bar = document.getElementById("keys");
+  const ctrlButton = bar.querySelector('[data-key="ctrl"]');
+  const app = document.querySelector(".app");
+  const force = params.get("keys") === "1";
+  const touch = matchMedia("(pointer: coarse)").matches;
+  let ctrl = false;
+  const setCtrl = (on) => { ctrl = on; ctrlButton.setAttribute("aria-pressed", String(on)); };
+
+  // Ctrl and a character: the control character a keyboard would send.
+  const applyCtrl = (d) => {
+    if (!ctrl || d.length !== 1) return d;
+    setCtrl(false);
+    const c = d.charCodeAt(0);
+    if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) return String.fromCharCode(c & 31);
+    const map = { "@": 0, " ": 0, "2": 0, "[": 27, "3": 27, "\\": 28, "4": 28, "]": 29, "5": 29, "^": 30, "6": 30, "~": 30, "_": 31, "-": 31, "/": 31, "7": 31, "?": 127, "8": 127 };
+    return d in map ? String.fromCharCode(map[d]) : d;
+  };
+
+  const press = async (k) => {
+    if (!k) return;
+    if (k === "ctrl") return setCtrl(!ctrl);
+    if (k === "paste") {
+      setCtrl(false);
+      let text = null;
+      try { text = await navigator.clipboard.readText(); } catch { text = prompt("Paste text for the device:"); }
+      if (text) term.paste(text);
+      term.focus();
+      return;
+    }
+    const arrows = { up: "A", down: "B", right: "C", left: "D" };
+    let seq;
+    if (arrows[k]) seq = ctrl ? `\x1b[1;5${arrows[k]}` : (term.modes.applicationCursorKeysMode ? "\x1bO" : "\x1b[") + arrows[k];
+    else if (k === "esc") seq = "\x1b";
+    else if (k === "tab") seq = "\t";
+    else if (k === "^c") seq = "\x03";
+    else seq = applyCtrl(k);
+    setCtrl(false);
+    window.vm?.write(seq);
+  };
+
+  // Keep the focus (and so the on-screen keyboard) on the terminal: a mouse
+  // press is cancelled at mousedown, a tap is handled at touchend, whose
+  // cancellation suppresses the focus change and the click. A touch that
+  // moved scrolls the bar instead.
+  const keyOf = (e) => e.target.closest?.("button")?.dataset.key ?? null;
+  let touch0 = null;
+  bar.addEventListener("mousedown", (e) => { if (keyOf(e)) e.preventDefault(); });
+  bar.addEventListener("touchstart", (e) => {
+    touch0 = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  bar.addEventListener("touchend", (e) => {
+    const k = keyOf(e), t = e.changedTouches[0], t0 = touch0;
+    touch0 = null;
+    if (!k || !t0 || !t || Math.abs(t.clientX - t0.x) > 10 || Math.abs(t.clientY - t0.y) > 10) return;
+    if (e.cancelable) e.preventDefault();
+    press(k);
+  });
+  bar.addEventListener("click", (e) => press(keyOf(e)));
+
+  const vv = window.visualViewport;
+  let tallest = 0, tallestWidth = 0;
+  const terminalFocused = () => !!document.activeElement?.closest?.("#term");
+  const update = () => {
+    const h = vv?.height ?? innerHeight;
+    if (innerWidth !== tallestWidth) { tallest = 0; tallestWidth = innerWidth; }
+    tallest = Math.max(tallest, h);
+    const unzoomed = !vv || Math.abs(vv.scale - 1) <= 0.01;
+    const keyboard = touch && unzoomed && h < tallest - 120 && terminalFocused();
+    document.documentElement.classList.toggle("kb", keyboard);
+    bar.hidden = !(force || keyboard);
+    // Fit the page to the visual viewport while the keyboard is up, so the
+    // terminal's last row stays above it.
+    if (keyboard && vv) {
+      app.style.height = `${Math.floor(vv.height)}px`;
+      app.style.top = `${Math.floor(vv.offsetTop)}px`;
+    } else {
+      app.style.height = "";
+      app.style.top = "";
+    }
+    dispatchEvent(new Event("resize"));
+  };
+  const later = () => setTimeout(update, 0);
+  vv?.addEventListener("resize", update);
+  vv?.addEventListener("scroll", update);
+  document.addEventListener("focusin", update);
+  document.addEventListener("focusout", later);
+  update();
+  return { applyCtrl };
+}
 
 // --- Screen: /dev/fb0 on a canvas, keys and pointer through evdev ---------
 function showDevices() {

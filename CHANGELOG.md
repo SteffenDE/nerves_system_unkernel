@@ -20,6 +20,8 @@
   takes snapshots of disk images outside the browser.
 - Boot page: icon-only toolbar buttons and a shorter brand on phones (no
   horizontal scrolling).
+- Boot page: an extra-keys bar for on-screen keyboards (Esc, Tab, Ctrl,
+  ^C, arrows, symbols, Paste), after unkernel's page.
 
 ## v0.1.0
 
