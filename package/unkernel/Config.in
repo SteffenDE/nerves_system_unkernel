@@ -1,0 +1,32 @@
+config BR2_PACKAGE_UNKERNEL
+	bool "unkernel"
+	depends on BR2_aarch64
+	help
+	  Linux compiled to WebAssembly, with an aarch64 CPU emulator
+	  (kwemu) linked in that runs the target's user space.
+
+	  This package does not compile anything. It downloads a pinned
+	  kernel bundle from unkernel's GitHub releases, drops the parts
+	  a Nerves boot does not use (the base initramfs, the data disk
+	  template and the default command line), and installs:
+
+	    images/unkernel.wasm  the stripped kernel module
+	    images/unkernel.img   the same, gzipped, behind a 32-byte
+	                          header; fwup writes it to a kernel slot
+
+	  https://github.com/pithings/unkernel
+
+if BR2_PACKAGE_UNKERNEL
+
+config BR2_PACKAGE_UNKERNEL_CUSTOM_WASM
+	string "Custom kernel bundle"
+	help
+	  Path to a locally built unkernel.wasm (for example
+	  vendor/build/bundle/unkernel.wasm from unkernel's
+	  kernel/build.sh) to use instead of the release download.
+	  Leave empty to use the pinned release.
+
+endif
+
+comment "unkernel needs an aarch64 user space"
+	depends on !BR2_aarch64

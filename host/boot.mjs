@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+// nerves-unkernel: run nerves_system_unkernel firmware in Node or a browser.
+//
+//   nerves-unkernel image app.fw -o app.img     write a disk image for HTTP hosts
+//   nerves-unkernel run app.img|app.fw [opts]    boot in this terminal (Ctrl-] quits)
+//   nerves-unkernel serve app.img|app.fw [opts]  serve the browser page
+//
+// run options:   --mem MiB (512)  --snapshot  --net  --append ARGS  --sdk-kernel
+// serve options: --host ADDR (127.0.0.1)  --port N (8080)  --log
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createKernel, directBackend, openDisk } from "unkernel/node";
+import { fwToImage, writePrefetchHeader } from "./image.mjs";
+import { nervesBoot } from "./nerves-loader.mjs";
+import { serve } from "./serve.mjs";
+
+const usage = `usage:
+  nerves-unkernel image app.fw -o app.img
+  nerves-unkernel run app.img|app.fw [--mem MiB] [--snapshot] [--net] [--append ARGS] [--sdk-kernel]
+  nerves-unkernel serve app.img|app.fw [--host ADDR] [--port N] [--log]`;
+
+function parse(argv) {
+  const opts = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith("--") && a !== "-o") opts._.push(a);
+    else if (["--snapshot", "--net", "--log", "--sdk-kernel"].includes(a)) opts[a.slice(2)] = true;
+    else opts[a === "-o" ? "out" : a.slice(2)] = argv[++i];
+  }
+  return opts;
+}
+
+// A .fw input becomes a temporary disk image.
+function diskImage(input) {
+  if (!input.endsWith(".fw")) return input;
+  const image = join(mkdtempSync(join(tmpdir(), "nerves-unkernel-")), "firmware.img");
+  fwToImage(input, image);
+  return image;
+}
+
+async function run(opts) {
+  const image = diskImage(opts._[0]);
+  const disk = await openDisk(image, { snapshot: !!opts.snapshot });
+  const boot = await nervesBoot(disk, { extra: opts.append ?? "", log: (m) => process.stderr.write(`[nerves-unkernel] ${m}\n`) });
+  const kernel = opts["sdk-kernel"] ? undefined : boot.kernel;
+  process.stderr.write(`[nerves-unkernel] slot ${boot.slot}, kernel from ${kernel ? "the image" : "the unkernel SDK"}: ${boot.cmdline}\n`);
+
+  const vm = await createKernel({
+    ...(kernel ? { kernel } : {}),
+    initrd: null,
+    cmdline: boot.cmdline,
+    disks: [disk],
+    memoryMiB: Number(opts.mem ?? 512),
+    ...(opts.net ? { net: directBackend() } : {}),
+  });
+  vm.onOutput((bytes) => process.stdout.write(bytes));
+
+  const stdin = process.stdin;
+  if (stdin.isTTY) {
+    stdin.setRawMode(true);
+    vm.resize(process.stdout.columns, process.stdout.rows);
+    process.stdout.on("resize", () => vm.resize(process.stdout.columns, process.stdout.rows));
+  }
+  stdin.on("data", (b) => {
+    if (stdin.isTTY && b.includes(0x1d)) return vm.stop(); // Ctrl-]
+    vm.write(b);
+  });
+
+  const { code, kind } = await vm.exited;
+  if (stdin.isTTY) stdin.setRawMode(false);
+  process.stderr.write(`\n[nerves-unkernel] exited: ${kind} (${code})\n`);
+  process.exit(kind === "halt" ? code : 1);
+}
+
+const [cmd, ...rest] = process.argv.slice(2);
+const opts = parse(rest);
+if (!opts._[0]) {
+  console.error(usage);
+  process.exit(255);
+}
+if (cmd === "image") {
+  if (!opts.out) throw new Error("image: -o app.img is required");
+  fwToImage(opts._[0], opts.out);
+  const prefetch = writePrefetchHeader(opts.out);
+  console.log(`${opts.out}: ${prefetch ? `prefetch ${(prefetch / 1048576).toFixed(1)} MiB` : "no erofs in partition 1, no prefetch header"}`);
+} else if (cmd === "run") {
+  await run(opts);
+} else if (cmd === "serve") {
+  const image = diskImage(opts._[0]);
+  if (image !== opts._[0]) writePrefetchHeader(image);
+  await serve({ image, host: opts.host, port: Number(opts.port ?? 8080), log: !!opts.log });
+  console.log(`http://${opts.host ?? "127.0.0.1"}:${opts.port ?? 8080}/`);
+} else {
+  console.error(usage);
+  process.exit(255);
+}

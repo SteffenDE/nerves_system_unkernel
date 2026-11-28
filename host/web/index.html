@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nerves on unkernel</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
+<style>
+  :root { --bg: #0d1117; --fg: #c9d1d9; --muted: #8b949e; --accent: #7c5cff; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font: 14px/1.4 system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; gap: 12px; align-items: center; padding: 8px 16px;
+    border-bottom: 1px solid #30363d; flex-wrap: wrap; }
+  header b { color: var(--accent); }
+  #status { color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
+  button { background: #21262d; color: var(--fg); border: 1px solid #30363d;
+    border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  #term { flex: 1; min-height: 0; padding: 8px 16px; }
+</style>
+</head>
+<body>
+<header>
+  <b>Nerves on unkernel</b>
+  <span id="status">loading…</span>
+  <span style="flex:1"></span>
+  <button id="reset" title="Drop the saved changes to the disk image">Reset disk</button>
+</header>
+<div id="term"></div>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
+<script type="module">
+import { checkSupport, createKernel, openHttpDisk, resetHttpDisk } from "./unkernel/web.mjs";
+import { nervesBoot } from "./nerves-loader.mjs";
+
+const params = new URLSearchParams(location.search);
+const image = params.get("img") ?? "firmware.img";
+const mem = Number(params.get("mem") ?? 512);
+const diskName = `nerves-unkernel:${image}`;
+const status = document.getElementById("status");
+const setStatus = (s) => { status.textContent = s; };
+
+document.getElementById("reset").onclick = async () => {
+  await resetHttpDisk(diskName);
+  location.reload();
+};
+
+const term = new Terminal({ convertEol: false, fontSize: 13, theme: { background: "#0d1117" } });
+const fit = new FitAddon.FitAddon();
+term.loadAddon(fit);
+term.open(document.getElementById("term"));
+fit.fit();
+window.term = term;
+
+const support = await checkSupport();
+if (!support.ok) {
+  setStatus("unsupported browser");
+  term.write(support.problems.join("\r\n"));
+  throw new Error("unsupported");
+}
+
+const t0 = performance.now();
+const disk = await openHttpDisk(image, { name: diskName });
+const { slot, cmdline, kernel } = await nervesBoot(disk, { log: (m) => term.writeln(`[loader] ${m}`) });
+setStatus(`slot ${slot} · ${cmdline}`);
+
+// The kernel comes from the image's kernel slot; without one, from the SDK.
+const vm = await createKernel({ ...(kernel ? { kernel } : {}), initrd: null, cmdline, disks: [disk], memoryMiB: mem });
+window.vm = vm;
+const dec = new TextDecoder();
+let seenIex = false;
+vm.onOutput((bytes) => {
+  term.write(bytes);
+  if (!seenIex && dec.decode(bytes).includes("Interactive Elixir")) {
+    seenIex = true;
+    window.iexAt = (performance.now() - t0) / 1000;
+    setStatus(`slot ${slot} · IEx after ${window.iexAt.toFixed(1)} s · ${cmdline}`);
+  }
+});
+term.onData((d) => vm.write(d));
+const resize = () => { fit.fit(); vm.resize(term.cols, term.rows); };
+addEventListener("resize", resize);
+resize();
+
+const { code, kind } = await vm.exited;
+await vm.sync?.().catch(() => {});
+setStatus(`exited: ${kind} (${code})`);
+</script>
+</body>
+</html>

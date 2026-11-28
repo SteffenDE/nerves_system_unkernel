@@ -1,0 +1,11 @@
+{
+  "name": "nerves-unkernel",
+  "version": "0.1.0-dev",
+  "private": true,
+  "description": "Run nerves_system_unkernel firmware in Node or a browser",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "nerves-unkernel": "./boot.mjs" },
+  "engines": { "node": ">=24" },
+  "dependencies": { "unkernel": "0.2.0-261127-3b71fa5" }
+}
