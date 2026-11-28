@@ -1,8 +1,7 @@
 defmodule NervesSystemUnkernel.MixProject do
   use Mix.Project
 
-  # TODO: set to the GitHub organization that publishes the system artifacts.
-  @github_organization "your-org"
+  @github_organization "SteffenDE"
   @app :nerves_system_unkernel
   @source_url "https://github.com/#{@github_organization}/#{@app}"
   @version Path.join(__DIR__, "VERSION")
@@ -106,7 +105,7 @@ defmodule NervesSystemUnkernel.MixProject do
 
   defp docs do
     [
-      extras: ["README.md"],
+      extras: ["README.md", "CHANGELOG.md"],
       main: "readme",
       source_ref: "v#{@version}",
       source_url: @source_url
@@ -141,6 +140,7 @@ defmodule NervesSystemUnkernel.MixProject do
 
   defp package_files do
     [
+      "CHANGELOG.md",
       "checksum.exs",
       "LICENSES",
       "README.md",

@@ -5,9 +5,9 @@ built with it boots on [unkernel](https://github.com/pithings/unkernel): Linux
 compiled to WebAssembly, with an aarch64 CPU emulator (kwemu) that runs the
 Nerves user space unmodified.
 
-**Status: prototype.** The pieces below have been checked one by one (see
-[Verification](#verification)). The Buildroot build of this system has not
-been run yet.
+**Status: prototype.** The system builds and boots in Node (see
+[Verification](#verification)). Browser boots have been tested with an
+earlier prototype image, not yet with this system's artifact.
 
 ## How it works
 
@@ -120,6 +120,7 @@ cd host && npm install
 node boot.mjs run app.fw                       # boot in this terminal; Ctrl-] quits
 node boot.mjs image app.fw -o app.img          # disk image with a prefetch header
 node boot.mjs serve app.img --host 0.0.0.0     # browser page at http://HOST:8080/
+node boot.mjs check app.img --expect 'REGEX'   # boot headless; exit 0 when the console matches
 ```
 
 The browser page needs JSPI: Chrome or Edge 137+, Firefox 153+, or Safari 27+.
@@ -131,27 +132,42 @@ For faster boots, start the release with `-mode interactive` instead of
 `-mode embedded` in the app's `rel/vm.args.eex`. Embedded mode loads every
 module at startup, and the BEAM JIT compiles each one under emulation.
 
+## CI
+
+`.github/workflows/ci.yml` builds the system with
+`nerves-project/actions-nerves2-package` and then runs a boot test:
+
+1. Build `test/smoke` against the new system artifact. The smoke firmware
+   checks the platform, the erofs root and the ext4 `/root`, increments a boot
+   counter in `/root`, prints `SMOKE: ok boots=N` and powers off.
+2. Run the loader test (`host/test-loader.mjs`).
+3. Boot the image twice with `boot.mjs check`. The second boot must report
+   `boots=2`.
+
+Tags (`v*`) create a draft GitHub release with the system archive, which
+`artifact_sites` in `mix.exs` downloads from.
+
+`mix firmware` needs `mkfs.erofs` with zstd. CI uses `ci/mkfs.erofs`, which
+runs Debian trixie's erofs-utils in Docker; the same script works locally.
+
 ## Verification
 
-Results from 2026-11-28. The Buildroot build itself has not run yet; these
-checks used a stand-in system artifact: the prebuilt qemu_aarch64 system
-artifact with this repository's fwup files, kernel image and
-`rootfs_overlay/etc` files.
+Results from 2026-11-28, on an x86-64 Linux build host.
 
 | Check | Result |
 | --- | --- |
-| `mix firmware` with this system (Nerves 2.0.0-pre.10) | builds an erofs root file system with the zstd flags above |
-| `boot.mjs image` and `boot.mjs run` | boots slot A with the kernel from the image, IEx on `hvc0`, `nerves_fw_platform` = `unkernel` |
+| `mix nerves.artifact.build` (Buildroot in Docker) | builds in about 22 minutes; the archive is 173 MB |
+| `mix firmware` for `test/smoke` (Nerves 2.0.0-pre.10) | erofs root file system with the zstd flags above |
 | `host/test-loader.mjs` | slot selection and fallback after 3 unvalidated boots |
+| `boot.mjs check`, first boot | passes in 9.0 s: kernel from the image, erofs root, `/root` formatted as ext4 on first boot |
+| `boot.mjs check`, second boot of the same image | passes in 9.0 s with `boots=2`: data in `/root` persists |
 | Time to IEx, `-mode interactive`, earlier prototype image | 3.6 s on an iPhone (Safari, over Tailscale HTTPS), 7.5-8.8 s in headless Chrome and about 10 s in Node on the build host |
 
-Known gaps in the stand-in check: its root file system has no `mkfs.ext4`, so
-`/root` was not formatted or mounted. This system adds e2fsprogs for that.
+The boot times include the smoke app's checks and its power-off. The
+GitHub Actions workflow has not run yet.
 
 ## Not done yet
 
-- Run the Buildroot build and a CI workflow that publishes system artifacts.
-  `@github_organization` in `mix.exs` is a placeholder.
 - Firmware updates from inside the guest (`fwup -t upgrade` on `/dev/wda`),
   tested end to end.
 - A watchdog for nerves_heart. unkernel's kernel has no watchdog driver;

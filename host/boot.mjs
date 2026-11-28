@@ -4,8 +4,13 @@
 //   nerves-unkernel image app.fw -o app.img     write a disk image for HTTP hosts
 //   nerves-unkernel run app.img|app.fw [opts]    boot in this terminal (Ctrl-] quits)
 //   nerves-unkernel serve app.img|app.fw [opts]  serve the browser page
+//   nerves-unkernel check app.img|app.fw --expect REGEX [opts]
+//                                                boot without a terminal; exit 0 once the
+//                                                console matches REGEX, 1 on --fail REGEX,
+//                                                timeout or an early exit
 //
 // run options:   --mem MiB (512)  --snapshot  --net  --append ARGS  --sdk-kernel
+// check options: the run options, --fail REGEX, --timeout SECONDS (300), --quiet
 // serve options: --host ADDR (127.0.0.1)  --port N (8080)  --log
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,14 +23,15 @@ import { serve } from "./serve.mjs";
 const usage = `usage:
   nerves-unkernel image app.fw -o app.img
   nerves-unkernel run app.img|app.fw [--mem MiB] [--snapshot] [--net] [--append ARGS] [--sdk-kernel]
-  nerves-unkernel serve app.img|app.fw [--host ADDR] [--port N] [--log]`;
+  nerves-unkernel serve app.img|app.fw [--host ADDR] [--port N] [--log]
+  nerves-unkernel check app.img|app.fw --expect REGEX [--fail REGEX] [--timeout S] [--quiet] [run options]`;
 
 function parse(argv) {
   const opts = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith("--") && a !== "-o") opts._.push(a);
-    else if (["--snapshot", "--net", "--log", "--sdk-kernel"].includes(a)) opts[a.slice(2)] = true;
+    else if (["--snapshot", "--net", "--log", "--sdk-kernel", "--quiet"].includes(a)) opts[a.slice(2)] = true;
     else opts[a === "-o" ? "out" : a.slice(2)] = argv[++i];
   }
   return opts;
@@ -39,7 +45,7 @@ function diskImage(input) {
   return image;
 }
 
-async function run(opts) {
+async function boot(opts) {
   const image = diskImage(opts._[0]);
   const disk = await openDisk(image, { snapshot: !!opts.snapshot });
   const boot = await nervesBoot(disk, { extra: opts.append ?? "", log: (m) => process.stderr.write(`[nerves-unkernel] ${m}\n`) });
@@ -54,6 +60,11 @@ async function run(opts) {
     memoryMiB: Number(opts.mem ?? 512),
     ...(opts.net ? { net: directBackend() } : {}),
   });
+  return vm;
+}
+
+async function run(opts) {
+  const vm = await boot(opts);
   vm.onOutput((bytes) => process.stdout.write(bytes));
 
   const stdin = process.stdin;
@@ -73,6 +84,42 @@ async function run(opts) {
   process.exit(kind === "halt" ? code : 1);
 }
 
+// Boot and watch the console. Resolves with the exit code for the process.
+async function check(opts) {
+  if (!opts.expect) throw new Error("check: --expect REGEX is required");
+  const expect = new RegExp(opts.expect);
+  const fail = opts.fail ? new RegExp(opts.fail) : null;
+  const timeoutMs = Number(opts.timeout ?? 300) * 1000;
+  const started = Date.now();
+  const vm = await boot(opts);
+  const decoder = new TextDecoder();
+  let text = "";
+
+  const outcome = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ ok: false, why: `timeout after ${timeoutMs / 1000} s` }), timeoutMs);
+    vm.onOutput((bytes) => {
+      if (!opts.quiet) process.stdout.write(bytes);
+      text = (text + decoder.decode(bytes, { stream: true })).slice(-65536);
+      const failed = fail && text.match(fail);
+      const matched = text.match(expect);
+      if (failed) { clearTimeout(timer); resolve({ ok: false, why: `console matched --fail: ${failed[0]}` }); }
+      else if (matched) { clearTimeout(timer); resolve({ ok: true, why: `console matched: ${matched[0]}` }); }
+    });
+    vm.exited.then(({ kind, code }) => {
+      clearTimeout(timer);
+      resolve({ ok: false, why: `kernel exited (${kind} ${code}) before a match` });
+    });
+  });
+
+  const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  process.stderr.write(`\n[nerves-unkernel] check ${outcome.ok ? "passed" : "failed"} after ${seconds} s: ${outcome.why}\n`);
+  // Give the guest a moment to power off on its own (it may be shutting
+  // down after printing), then stop it so disk writes are flushed or dropped.
+  await Promise.race([vm.exited, new Promise((r) => setTimeout(r, 15000))]);
+  await vm.stop?.();
+  return outcome.ok ? 0 : 1;
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const opts = parse(rest);
 if (!opts._[0]) {
@@ -86,6 +133,8 @@ if (cmd === "image") {
   console.log(`${opts.out}: ${prefetch ? `prefetch ${(prefetch / 1048576).toFixed(1)} MiB` : "no erofs in partition 1, no prefetch header"}`);
 } else if (cmd === "run") {
   await run(opts);
+} else if (cmd === "check") {
+  process.exit(await check(opts));
 } else if (cmd === "serve") {
   const image = diskImage(opts._[0]);
   if (image !== opts._[0]) writePrefetchHeader(image);

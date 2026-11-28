@@ -11,7 +11,11 @@ path = [
  "REUSE.toml",
  "mix.exs",
  "mix.lock",
- "VERSION"
+ "VERSION",
+ "CHANGELOG.md",
+ ".github/**",
+ "ci/**",
+ "test/**"
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "None"

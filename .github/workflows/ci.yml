@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: None
+# SPDX-License-Identifier: CC0-1.0
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  OTP_VERSION: 29.1.3
+  ELIXIR_VERSION: 1.20.5-otp-29
+  NERVES_BOOTSTRAP_VERSION: 1.17.4
+  FWUP_VERSION: 1.17.2
+  NODE_VERSION: 24
+
+permissions:
+  contents: read
+
+jobs:
+  get-br-dependencies:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: nerves-project/actions-nerves2-package@v0
+      - name: Get Buildroot Dependencies
+        uses: ./.actions/get-br-dependencies
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          nerves-bootstrap-version: ${{ env.NERVES_BOOTSTRAP_VERSION }}
+
+  build-package:
+    needs: [get-br-dependencies]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: nerves-project/actions-nerves2-package@v0
+      - name: Build Nerves package
+        uses: ./.actions/build-package
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          nerves-bootstrap-version: ${{ env.NERVES_BOOTSTRAP_VERSION }}
+
+  # Build the smoke test firmware against the new system and boot it on
+  # unkernel twice. The second boot checks that /root kept its data.
+  boot-test:
+    needs: [build-package]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+          version-type: strict
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install fwup and nerves_bootstrap
+        run: |
+          curl -fsSLO "https://github.com/fwup-home/fwup/releases/download/v${FWUP_VERSION}/fwup_${FWUP_VERSION}_amd64.deb"
+          sudo apt-get install -y "./fwup_${FWUP_VERSION}_amd64.deb"
+          mix archive.install hex nerves_bootstrap "$NERVES_BOOTSTRAP_VERSION" --force
+          echo "$GITHUB_WORKSPACE/ci" >> "$GITHUB_PATH"
+      - name: Download system artifact
+        uses: actions/download-artifact@v7
+        with:
+          pattern: "*-${{ github.sha }}"
+          path: system-artifact
+          merge-multiple: true
+      - name: Extract system artifact
+        run: |
+          archive=$(find system-artifact -name 'nerves_system_unkernel-*.tar.*' | head -1)
+          test -n "$archive" || { echo "no system archive in the build artifact"; find system-artifact; exit 1; }
+          mkdir -p "$RUNNER_TEMP/nerves_system_unkernel"
+          tar xf "$archive" --strip-components=1 -C "$RUNNER_TEMP/nerves_system_unkernel"
+          echo "NERVES_SYSTEM=$RUNNER_TEMP/nerves_system_unkernel" >> "$GITHUB_ENV"
+      - name: Build smoke test firmware
+        working-directory: test/smoke
+        env:
+          MIX_TARGET: unkernel
+        run: |
+          mix deps.get
+          mix firmware
+      - name: Install host tools
+        working-directory: host
+        run: npm ci
+      - name: Loader test
+        run: |
+          node host/boot.mjs image test/smoke/_build/unkernel_dev/nerves/images/smoke.fw -o smoke.img
+          node host/test-loader.mjs smoke.img
+      - name: First boot
+        run: node host/boot.mjs check smoke.img --expect 'SMOKE: ok boots=1' --fail 'SMOKE: fail' --timeout 300
+      - name: Second boot (data in /root persists)
+        run: node host/boot.mjs check smoke.img --expect 'SMOKE: ok boots=2' --fail 'SMOKE: fail' --timeout 300
+
+  deploy-package:
+    needs: [build-package, boot-test]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: nerves-project/actions-nerves2-package@v0
+      - name: Deploy Nerves package
+        uses: ./.actions/deploy-package
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
