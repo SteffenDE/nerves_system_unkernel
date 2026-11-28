@@ -348,13 +348,19 @@ code {
   background: var(--term);
 }
 
-/* The padding is the root's, so that the fit addon measures an unpadded
-   element. */
+/* The padding is the root's, and xterm opens in the container inside it:
+   the fit addon sizes the terminal to its parent element's height, which
+   (with border-box) would include the padding and fit one row too many. */
 .terminal-root {
   position: absolute;
   inset: 0;
   overflow: hidden;
   padding: 6px 0 4px 8px;
+}
+
+.terminal-container {
+  width: 100%;
+  height: 100%;
 }
 
 .terminal-host .xterm,
