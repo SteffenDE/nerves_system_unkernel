@@ -5,66 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nerves on unkernel</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
-<style>
-  :root { --bg: #0d1117; --fg: #c9d1d9; --muted: #8b949e; --accent: #7c5cff; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
-    font: 14px/1.4 system-ui, sans-serif; }
-  body { display: flex; flex-direction: column; }
-  header { display: flex; gap: 12px; align-items: center; padding: 8px 16px;
-    border-bottom: 1px solid #30363d; flex-wrap: wrap; }
-  header b { color: var(--accent); }
-  header a { color: var(--muted); text-decoration: none; }
-  #status { color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
-  button { background: #21262d; color: var(--fg); border: 1px solid #30363d;
-    border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-  #layout { flex: 1; min-height: 0; display: flex; }
-  #term { flex: 1; min-width: 0; min-height: 0; padding: 8px 16px; }
-  #devices { width: 340px; border-left: 1px solid #30363d; padding: 12px 16px;
-    overflow: auto; display: flex; flex-direction: column; gap: 16px; }
-  #devices[hidden], #devices section[hidden] { display: none; }
-  #devices h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em;
-    color: var(--muted); margin: 0 0 8px; }
-  #screen { width: 100%; image-rendering: pixelated; background: #000;
-    border: 1px solid #30363d; border-radius: 4px; outline: none; touch-action: none; }
-  #screen:focus { border-color: var(--accent); }
-  .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
-  .gpio-row { display: flex; align-items: center; gap: 10px; padding: 4px 0;
-    font-family: ui-monospace, monospace; font-size: 13px; }
-  .gpio-row .name { width: 64px; }
-  .gpio-row .meta { color: var(--muted); font-size: 12px; flex: 1; }
-  .led { width: 18px; height: 18px; border-radius: 50%; background: #2d333b;
-    border: 1px solid #444c56; }
-  .led.on { background: #3fb950; box-shadow: 0 0 10px #3fb950; border-color: #3fb950; }
-  .gpio-row button { min-width: 64px; user-select: none; touch-action: none; }
-  .gpio-row button.down { background: var(--accent); border-color: var(--accent); color: #fff; }
-  @media (max-width: 800px) {
-    #layout { flex-direction: column; }
-    #devices { width: auto; border-left: 0; border-top: 1px solid #30363d; max-height: 50%; }
-  }
-</style>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header>
-  <a id="back" href="./" hidden>← Gallery</a>
-  <b id="title">Nerves on unkernel</b>
-  <span id="status">loading…</span>
-  <span style="flex:1"></span>
-  <button id="reset" title="Drop the saved changes to the disk image">Reset disk</button>
-</header>
-<div id="layout">
-  <div id="term"></div>
-  <aside id="devices" hidden>
-    <section id="screen-panel" hidden>
-      <h2>Screen</h2>
-      <canvas id="screen" tabindex="0" width="640" height="480"></canvas>
-      <p class="hint">/dev/fb0. Click the screen to send keys and the pointer to the device.</p>
-    </section>
-    <section id="gpio-panel" hidden>
-      <h2>GPIO</h2>
-      <div id="gpio"></div>
-      <p class="hint">Virtual GPIO from nerves_unkernel. Hold a button to drive its input.</p>
-    </section>
-  </aside>
+<div class="app">
+  <header class="top-bar">
+    <a class="brand" id="brand" href="./">Nerves <span>on unkernel</span></a>
+    <span class="title" id="title"></span>
+    <span class="chip accent" id="slot" hidden></span>
+    <span class="status" id="status">Loading…</span>
+    <a class="button" id="source" hidden target="_blank" rel="noopener">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/></svg>
+      Source
+    </a>
+    <button class="button" id="reset" title="Drop the changes this browser saved to the device's disk">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg>
+      Reset disk
+    </button>
+  </header>
+  <div class="workspace">
+    <div class="terminal-host"><div class="terminal-root" id="term"></div></div>
+    <div class="separator" id="devices-separator" hidden></div>
+    <aside class="side-panel" id="devices" hidden>
+      <section class="side-section" id="screen-panel" hidden>
+        <h2 class="side-title">Screen</h2>
+        <canvas id="screen" tabindex="0" width="640" height="480"></canvas>
+        <p class="hint"><code>/dev/fb0</code>. Click the screen to send keys and the pointer to the device.</p>
+      </section>
+      <section class="side-section" id="gpio-panel" hidden>
+        <h2 class="side-title">GPIO</h2>
+        <div id="gpio"></div>
+        <p class="hint">Virtual GPIO from nerves_unkernel. Hold a button to drive its input.</p>
+      </section>
+    </aside>
+  </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
@@ -77,7 +51,8 @@ const { checkSupport, createKernel, openHttpDisk, resetHttpDisk, domCodeToLinux,
 
 // ?img=URL      a raw disk image, read with Range requests (boot.mjs serve)
 // ?extents=NAME a compact image, NAME.json + NAME.data (boot.mjs pack; the gallery)
-// ?title=TEXT   the page title; ?gallery=1 shows a link back to the gallery
+// ?title=TEXT   the page title; ?gallery=1 links the brand back to the gallery
+// ?source=URL   a GitHub link for the Source button
 // ?mem=MiB      guest memory (512)
 const params = new URLSearchParams(location.search);
 const extents = params.get("extents");
@@ -88,7 +63,17 @@ if (params.get("title")) {
   document.getElementById("title").textContent = params.get("title");
   document.title = `${params.get("title")} · Nerves on unkernel`;
 }
-document.getElementById("back").hidden = !params.get("gallery");
+// Only links to GitHub, so a crafted URL cannot point the button elsewhere.
+if (params.get("source")?.startsWith("https://github.com/")) {
+  const source = document.getElementById("source");
+  source.href = params.get("source");
+  source.hidden = false;
+}
+if (params.get("gallery")) {
+  const brand = document.getElementById("brand");
+  brand.innerHTML = "Nerves <span>Example Gallery</span>";
+  brand.title = "Back to the gallery";
+}
 const status = document.getElementById("status");
 const setStatus = (s) => { status.textContent = s; };
 
@@ -97,7 +82,37 @@ document.getElementById("reset").onclick = async () => {
   location.reload();
 };
 
-const term = new Terminal({ convertEol: false, fontSize: 13, theme: { background: "#0d1117" } });
+// The terminal's colours, from the Elixir Playground's terminal-theme.ts,
+// with the cursor in the accent blue. The background matches --term.
+const themes = {
+  dark: {
+    background: "#13171c", foreground: "#e5e9ee", cursor: "#3ba7c6", cursorAccent: "#13171c",
+    selectionBackground: "#b79ae044", black: "#2a3038", red: "#f47067", green: "#8ccf7e",
+    yellow: "#e5c07b", blue: "#7aa2f7", magenta: "#c49bf0", cyan: "#6cc8c8", white: "#d4d0dc",
+    brightBlack: "#6d7781", brightRed: "#ff8a80", brightGreen: "#a6e08f", brightYellow: "#f2d28c",
+    brightBlue: "#9bb9ff", brightMagenta: "#d9b8ff", brightCyan: "#8ee0e0", brightWhite: "#ffffff",
+  },
+  light: {
+    background: "#fcfdfd", foreground: "#1f2429", cursor: "#19718f", cursorAccent: "#fcfdfd",
+    selectionBackground: "#6e4a9e33", black: "#1f2429", red: "#c4321c", green: "#2f7d32",
+    yellow: "#8a6100", blue: "#2f5fb8", magenta: "#7a3fa8", cyan: "#1b7a7f", white: "#8a8594",
+    brightBlack: "#66707a", brightRed: "#d9442b", brightGreen: "#3a8f3d", brightYellow: "#9c6f00",
+    brightBlue: "#3b6fd1", brightMagenta: "#8e4fc0", brightCyan: "#22898e", brightWhite: "#1f2429",
+  },
+};
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+const scheme = () => {
+  const forced = document.documentElement.dataset.theme;
+  if (forced === "light" || forced === "dark") return forced;
+  return darkQuery.matches ? "dark" : "light";
+};
+const term = new Terminal({
+  convertEol: false,
+  fontSize: 13,
+  fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+  theme: themes[scheme()],
+});
+darkQuery.addEventListener("change", () => { term.options.theme = themes[scheme()]; });
 const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);
 term.open(document.getElementById("term"));
@@ -106,18 +121,21 @@ window.term = term;
 
 const support = await checkSupport();
 if (!support.ok) {
-  setStatus("unsupported browser");
+  setStatus("This browser cannot run the device.");
   term.write(support.problems.join("\r\n"));
   throw new Error("unsupported");
 }
 
 const t0 = performance.now();
-setStatus("downloading firmware…");
+setStatus("Downloading firmware…");
 const disk = extents
   ? await openExtentDisk(sdk, extents, { name: diskName })
   : await openHttpDisk(image, { name: diskName });
 const { slot, cmdline, kernel } = await nervesBoot(disk, { log: (m) => term.writeln(`[loader] ${m}`) });
-setStatus(`slot ${slot} · ${cmdline}`);
+setStatus(cmdline);
+const slotChip = document.getElementById("slot");
+slotChip.textContent = `slot ${slot}`;
+slotChip.hidden = false;
 
 // The kernel comes from the image's kernel slot; without one, from the SDK.
 const vm = await createKernel({
@@ -139,7 +157,7 @@ vm.onOutput((bytes) => {
   if (!seenIex && /Interactive Elixir|Eshell V|LFE Shell/.test(dec.decode(bytes))) {
     seenIex = true;
     window.iexAt = (performance.now() - t0) / 1000;
-    setStatus(`slot ${slot} · shell after ${window.iexAt.toFixed(1)} s · ${cmdline}`);
+    setStatus(`Shell after ${window.iexAt.toFixed(1)} s · ${cmdline}`);
   }
 });
 term.onData((d) => vm.write(d));
@@ -151,6 +169,7 @@ resize();
 function showDevices() {
   const any = !document.getElementById("screen-panel").hidden || !document.getElementById("gpio-panel").hidden;
   document.getElementById("devices").hidden = !any;
+  document.getElementById("devices-separator").hidden = !any;
   dispatchEvent(new Event("resize"));
 }
 
@@ -239,7 +258,7 @@ function setupGpio(vm) {
         // `pressed`, and releases come from the document-wide listener below.
         const button = Object.assign(document.createElement("button"), {
           textContent: "Press",
-          className: pressed.has(l.line) ? "down" : "",
+          className: "button" + (pressed.has(l.line) ? " down" : ""),
         });
         button.addEventListener("pointerdown", (e) => {
           e.preventDefault();
@@ -299,7 +318,7 @@ function setupGpio(vm) {
 
 const { code, kind } = await vm.exited;
 await vm.sync?.().catch(() => {});
-setStatus(`exited: ${kind} (${code})`);
+setStatus(`The device stopped: ${kind} (${code}). Reload the page to boot it again.`);
 </script>
 </body>
 </html>

@@ -5,88 +5,66 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nerves Example Gallery</title>
 <meta name="description" content="Boot Nerves example firmware in your browser, on Linux compiled to WebAssembly.">
-<style>
-  :root {
-    --bg: #f6f7f9; --card: #ffffff; --fg: #1f2328; --muted: #59636e;
-    --border: #d1d9e0; --accent: #6d4aff; --accent-fg: #ffffff; --badge: #eef0f3;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0d1117; --card: #161b22; --fg: #e6edf3; --muted: #9198a1;
-      --border: #30363d; --accent: #8b74ff; --accent-fg: #0d1117; --badge: #21262d;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #0d1117; --card: #161b22; --fg: #e6edf3; --muted: #9198a1;
-    --border: #30363d; --accent: #8b74ff; --accent-fg: #0d1117; --badge: #21262d;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg);
-    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 960px; margin: 0 auto; padding: 40px 16px 64px; }
-  h1 { font-size: 28px; margin: 0 0 8px; }
-  .lead { color: var(--muted); margin: 0 0 24px; max-width: 680px; }
-  .notice { border: 1px solid var(--border); background: var(--card); border-radius: 8px;
-    padding: 12px 16px; margin-bottom: 24px; }
-  .notice[hidden] { display: none; }
-  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-    padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-  .card h2 { font-size: 18px; margin: 0; }
-  .badge { align-self: flex-start; background: var(--badge); color: var(--muted);
-    border-radius: 999px; padding: 0 10px; font-size: 12px; }
-  .card p { margin: 0; color: var(--muted); flex: 1; }
-  .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-  .boot { background: var(--accent); color: var(--accent-fg); text-decoration: none;
-    border-radius: 6px; padding: 6px 14px; font-weight: 600; }
-  .actions a.src { color: var(--muted); }
-  .size { color: var(--muted); font-size: 13px; margin-left: auto; }
-  footer { color: var(--muted); font-size: 14px; margin-top: 40px; }
-  footer a { color: inherit; }
-</style>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<main>
-  <h1>Nerves Example Gallery</h1>
-  <p class="lead">
-    Boot <a href="https://nerves-project.org/">Nerves</a> example firmware in your browser.
-    Each example runs on <a href="https://github.com/pithings/unkernel">unkernel</a>, Linux compiled to
-    WebAssembly, with the same aarch64 root file system a device would run. Nothing is installed, and
-    the device's changes stay in your browser.
-  </p>
-  <div class="notice" id="support" hidden></div>
-  <div class="grid" id="examples"></div>
-  <footer>
-    Built with <a href="https://github.com/SteffenDE/nerves_system_unkernel">nerves_system_unkernel</a>
-    from <a href="https://github.com/nerves-project/nerves_examples">nerves_examples</a>.
-    Needs Chrome or Edge 137+, Firefox 153+, or Safari 27+.
-  </footer>
-</main>
+<div class="home">
+  <main class="home-main">
+    <h1 class="home-title">Nerves <span>Example Gallery</span></h1>
+    <p class="muted home-lead">
+      Boot <a href="https://nerves-project.org/">Nerves</a> example firmware in this tab. Each example runs
+      on <a href="https://github.com/pithings/unkernel">unkernel</a>, Linux compiled to WebAssembly, with
+      the same aarch64 root file system a device would run. Nothing is installed, and the device's changes
+      are kept in this browser.
+    </p>
+    <div class="home-alert" id="support" hidden></div>
+    <h2>Examples</h2>
+    <div class="cards" id="examples"></div>
+    <p class="home-footer">
+      Built with <a href="https://github.com/SteffenDE/nerves_system_unkernel">nerves_system_unkernel</a>
+      from <a href="https://github.com/nerves-project/nerves_examples">nerves_examples</a>. This is a
+      community experiment, not an official Nerves project page. Needs Chrome or Edge 137+, Firefox 153+, or
+      Safari 27+.
+    </p>
+  </main>
+</div>
 <script type="module">
 import { checkSupport } from "./unkernel/web.mjs";
 
-const grid = document.getElementById("examples");
+// Line icons in the style of the playground's (24 px grid, 1.8 px stroke).
+const icons = {
+  terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M12 15h5"/>',
+  chip: '<rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  database: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+  code: '<path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/><path d="m14 4-4 16"/>',
+};
+const iconFor = (e) =>
+  e.name.includes("gpio") ? icons.chip : e.name.includes("sqlite") ? icons.database : e.language === "Elixir" ? icons.terminal : icons.code;
+
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
 };
 
+const grid = document.getElementById("examples");
 try {
   const { examples } = await (await fetch("examples.json", { cache: "no-cache" })).json();
   for (const e of examples) {
-    const params = new URLSearchParams({ extents: e.firmware, title: e.title, gallery: "1" });
-    grid.append(el("article", { className: "card" },
-      el("span", { className: "badge" }, e.language),
-      el("h2", {}, e.title),
-      el("p", {}, e.description),
-      el("div", { className: "actions" },
-        el("a", { className: "boot", href: `run.html?${params}` }, "Boot"),
-        el("a", { className: "src", href: e.source }, "Source"),
-        el("span", { className: "size" }, `${(e.data_bytes / 1048576).toFixed(0)} MB download`))));
+    const params = new URLSearchParams({ extents: e.firmware, title: e.title, gallery: "1", source: e.source });
+    const icon = el("span", { className: "card-icon" });
+    icon.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${iconFor(e)}</svg>`;
+    grid.append(
+      el("a", { className: "card", href: `run.html?${params}` },
+        icon,
+        el("span", { className: "card-title" }, e.title),
+        el("span", { className: "card-text" }, e.description),
+        el("span", { className: "card-meta" },
+          el("span", { className: "chip accent" }, e.language),
+          el("span", { className: "chip" }, `${(e.data_bytes / 1048576).toFixed(0)} MB`))));
   }
 } catch (err) {
-  grid.append(el("p", {}, `Could not load the example list: ${err.message}`));
+  grid.append(el("p", { className: "muted" }, `Could not load the example list: ${err.message}`));
 }
 
 const support = await checkSupport();

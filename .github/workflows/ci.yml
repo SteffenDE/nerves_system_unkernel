@@ -19,6 +19,11 @@ env:
 permissions:
   contents: read
 
+# A newer push to the same branch supersedes a running build.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   get-br-dependencies:
     runs-on: ubuntu-24.04

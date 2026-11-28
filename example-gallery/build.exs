@@ -126,6 +126,7 @@ for file <- File.ls!(Path.join(sdk, "_chunks")), String.ends_with?(file, ".mjs")
 end
 
 File.cp!(Path.join(host, "web/index.html"), Path.join(out_dir, "run.html"))
+File.cp!(Path.join(host, "web/styles.css"), Path.join(out_dir, "styles.css"))
 File.cp!(Path.join(host, "nerves-loader.mjs"), Path.join(out_dir, "nerves-loader.mjs"))
 File.cp!(Path.join(host, "extents.mjs"), Path.join(out_dir, "extents.mjs"))
 File.cp!(Path.join(gallery, "site/index.html"), Path.join(out_dir, "index.html"))

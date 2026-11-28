@@ -1,0 +1,480 @@
+/* Shared styles for the boot page (index.html) and the example gallery.
+   The design language (tokens, top bar, buttons, chips, home layout, cards,
+   terminal pane) comes from the Elixir Playground (run-elixir.dev), with
+   its orange accent replaced by the Nerves blues: #3ba7c6 and the logo's
+   darker #32657f. In the light scheme the accent is a deeper blue so that
+   text and focus rings on white keep their contrast. */
+
+:root {
+  --bg: #f6f7f8;
+  --panel: #ffffff;
+  --panel-2: #eef1f3;
+  --fg: #1f2429;
+  --muted: #66707a;
+  --line: #dde2e6;
+  --accent: #19718f;
+  --accent-strong: #32657f;
+  --accent-soft: #e2f1f7;
+  /* Text on the accent (a primary button). */
+  --on-accent: #ffffff;
+  --focus: #6e4a9e;
+  --term: #fcfdfd;
+  --ok: #2b8a50;
+  --warn: #b7791f;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #101317;
+    --panel: #161a1f;
+    --panel-2: #1d2228;
+    --fg: #e5e9ee;
+    --muted: #8f99a3;
+    --line: #2a3038;
+    --accent: #3ba7c6;
+    --accent-strong: #6cc0d9;
+    --accent-soft: #142c36;
+    --on-accent: #101317;
+    --focus: #b79ae0;
+    --term: #13171c;
+    --ok: #4cc27a;
+    --warn: #e0a73a;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #101317;
+  --panel: #161a1f;
+  --panel-2: #1d2228;
+  --fg: #e5e9ee;
+  --muted: #8f99a3;
+  --line: #2a3038;
+  --accent: #3ba7c6;
+  --accent-strong: #6cc0d9;
+  --accent-soft: #142c36;
+  --on-accent: #101317;
+  --focus: #b79ae0;
+  --term: #13171c;
+  --ok: #4cc27a;
+  --warn: #e0a73a;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    13px/1.45 system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+
+a {
+  color: var(--accent);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 12px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Top bar */
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  min-width: 0;
+}
+
+.brand {
+  font-size: 15px;
+  font-weight: 650;
+  white-space: nowrap;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand span,
+.home-title span {
+  color: var(--accent);
+}
+
+.title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.chip.accent {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.status {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, #000);
+}
+
+/* Home (the gallery) */
+
+.home {
+  min-height: 100%;
+  overflow: auto;
+}
+
+.home-main {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 40px 16px 64px;
+  font-size: 14px;
+}
+
+.home-title {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.home-lead {
+  margin: 0 0 28px;
+  max-width: 640px;
+}
+
+.home h2 {
+  margin: 28px 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.home-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+.home-footer {
+  margin-top: 40px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.home-footer a {
+  color: inherit;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: inherit;
+  text-decoration: none;
+}
+
+.card:hover {
+  border-color: var(--accent);
+}
+
+.card-icon {
+  grid-row: span 3;
+  color: var(--accent);
+  padding-top: 1px;
+}
+
+.card-icon .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.card-title {
+  font-weight: 600;
+}
+
+.card-text {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.card-meta a {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.card-meta a:hover {
+  color: var(--accent);
+}
+
+/* Boot page */
+
+.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.terminal-host {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--term);
+}
+
+/* The padding is the root's, so that the fit addon measures an unpadded
+   element. */
+.terminal-root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 6px 0 4px 8px;
+}
+
+.terminal-host .xterm,
+.terminal-host .xterm-viewport {
+  background: var(--term) !important;
+}
+
+.separator {
+  flex: none;
+  width: 1px;
+  background: var(--line);
+}
+
+.side-panel {
+  width: 340px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  overflow: auto;
+}
+
+.side-section {
+  padding: 12px 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.side-title {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#screen {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+  background: #000;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  touch-action: none;
+}
+
+#screen:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.gpio-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 12px;
+}
+
+.gpio-row .name {
+  width: 60px;
+  font-weight: 600;
+}
+
+.gpio-row .meta {
+  flex: 1;
+  color: var(--muted);
+}
+
+.led {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+.led.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.gpio-row .button {
+  min-width: 64px;
+  justify-content: center;
+  user-select: none;
+  touch-action: none;
+}
+
+.gpio-row .button.down {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+@media (max-width: 800px) {
+  .workspace {
+    flex-direction: column;
+  }
+
+  .separator {
+    width: auto;
+    height: 1px;
+  }
+
+  .side-panel {
+    width: auto;
+    max-height: 50%;
+  }
+
+  .top-bar .status {
+    display: none;
+  }
+}

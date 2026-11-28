@@ -12,7 +12,7 @@ defmodule NervesSystemUnkernel.Host do
 
   @min_node_major 24
   @tool_files ~w(boot.mjs image.mjs extents.mjs nerves-loader.mjs serve.mjs test-loader.mjs
-                 package.json package-lock.json web/index.html)
+                 package.json package-lock.json web/index.html web/styles.css)
 
   @doc """
   Run `boot.mjs SUBCOMMAND` with the app's firmware and the remaining args.
