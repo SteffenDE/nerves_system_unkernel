@@ -69,7 +69,7 @@ patch_project = fn dir, example ->
     raise "#{mix_exs}: could not add the :unkernel target"
   end
 
-  # Extra dependencies, for example nerves_unkernel for virtual hardware.
+  # Extra dependencies from examples.exs ("@REPO@" is this repository).
   src =
     Enum.reduce(Map.get(example, :extra_deps, []), src, fn dep, acc ->
       dep = String.replace(dep, "@REPO@", repo)

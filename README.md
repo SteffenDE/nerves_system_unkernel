@@ -5,7 +5,7 @@ built with it boots on [unkernel](https://github.com/pithings/unkernel): Linux
 compiled to WebAssembly, with an aarch64 CPU emulator (kwemu) that runs the
 Nerves user space unmodified.
 
-**Status: prototype (v0.1.0).** The system builds and boots in Node and in
+**Status: prototype (v0.2.0).** The system builds and boots in Node and in
 browsers; see [Verification](#verification) and the
 [example gallery](https://steffende.github.io/nerves_system_unkernel/).
 
@@ -13,7 +13,7 @@ browsers; see [Verification](#verification) and the
 
 | Layer | On hardware (for example qemu_aarch64) | Here |
 | --- | --- | --- |
-| Kernel | Linux built by Buildroot | unkernel's prebuilt `unkernel.wasm`, downloaded by `package/unkernel` |
+| Kernel | Linux built by Buildroot | unkernel built from the `unkernel` submodule with our patches, by CI; `package/unkernel` downloads the pinned build |
 | Boot loader | little_loader or U-Boot | `priv/host/nerves-loader.mjs`, run by the host |
 | Disk | virtio or eMMC (`/dev/vda`, `/dev/mmcblk0`) | an image file or HTTP URL attached as `/dev/wda` |
 | Console | `ttyAMA0` | `hvc0` |
@@ -238,7 +238,7 @@ the prebuilt system from the release with that tag.
 
 ```elixir
 {:nerves_system_unkernel,
- github: "SteffenDE/nerves_system_unkernel", tag: "v0.1.0", runtime: false, targets: :unkernel}
+ github: "SteffenDE/nerves_system_unkernel", tag: "v0.2.0", runtime: false, targets: :unkernel}
 ```
 
 Add `:unkernel` to the app's targets (`@all_targets` in the nerves_examples
@@ -298,8 +298,8 @@ For each example, `build.exs` adds an `:unkernel` target to a copy of the
 project and switches the release to `-mode interactive`. It builds the
 firmware, boots it with `mix nerves.unkernel.check` and packs it with
 `mix nerves.unkernel.pack`. A fwup disk image is about 380 MB, mostly empty
-partitions. The packed `.data` file holds only the non-zero blocks, about
-20 MB per example, so the site fits GitHub Pages. The boot page
+partitions. The packed `.data` file holds only the non-zero blocks, 20 to
+26 MB per example, so the site fits GitHub Pages. The boot page
 (`priv/host/web/index.html`) fetches it in one request and keeps the device's
 writes in IndexedDB.
 
@@ -341,8 +341,22 @@ Results from 2026-11-28, on an x86-64 Linux build host.
 | `boot.mjs check`, second boot of the same image | passes in 9.0 s with `boots=2`: data in `/root` persists |
 | Time to IEx, `-mode interactive`, earlier prototype image | 3.6 s on an iPhone (Safari, over Tailscale HTTPS), 7.5-8.8 s in headless Chrome and about 10 s in Node on the build host |
 
-The boot times include the smoke app's checks and its power-off. The
-GitHub Actions workflow has not run yet.
+The boot times include the smoke app's checks and its power-off.
+
+Later results from 2026-11-28, with the kernel built from source:
+
+| Check | Result |
+| --- | --- |
+| CI run 46166481126 (unkernel `3b71fa563782-efec167f`) | all jobs pass: kernel, system build, boot test, gallery with 7 examples |
+| CI with a cached system build | about 6.5 minutes from push to deployed gallery |
+| hello_gpio on the live gallery (headless Chrome) | GPIO17 toggles on the Board panel; pressing GPIO27 gives falling and rising interrupts |
+| blinky on the live gallery | the ACT LED blinks through `/sys/class/leds` |
+| Snapshots (headless Chrome, local server) | a restored device answers in IEx 1.9 s after page load, against 9.5 s for a boot |
+| hello_live_view on the live gallery (headless Chrome) | IEx after 21.7 s, port 80 found after 24.4 s, LiveView connected after 26.9 s in the Preview pane |
+
+The boot page's board, screen, snapshots and preview were tested by hand in
+headless Chrome. CI does not test them. The extra-keys bar was not tested on
+a real phone keyboard.
 
 ## Not done yet
 
@@ -351,7 +365,12 @@ GitHub Actions workflow has not run yet.
 - Networking. unkernel's SDK has user-mode NAT on Node (`run --net`) and Wisp
   in browsers. Neither is wired into the browser page yet.
 - More virtual hardware: I2C and SPI devices, and a display stack for Scenic
-  or emerge (hello_scenic needs cairo in the system).
+  or emerge (hello_scenic needs cairo in the system; emerge needs GL, which
+  unkernel can render through virtio-gpu and WebGL2).
+- Snapshots of devices that wait on GPIO interrupts. The kernel's interrupt
+  threads do not park yet.
+- Livebook in the gallery (nerves_livebook). The preview should handle it,
+  but it is untested.
 - CI tests for the page itself (the GPIO board and the screen). They were
   tested by hand in headless Chrome.
 - The SMP kernel (`unkernel-smp.wasm`). Two CPUs did not shorten boot to IEx

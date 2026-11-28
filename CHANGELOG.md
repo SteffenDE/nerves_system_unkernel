@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.0
 
 - Build unkernel from the `unkernel` submodule with `unkernel-patches/`
   (scripts/unkernel.sh), pinned by `unkernel.lock`. The kernel adds a
@@ -12,22 +12,27 @@
   LEDs ACT and PWR in /sys/class/leds. The boot page shows them and drives
   inputs. Kernel patch: IRQ descriptors for software interrupt domains, so
   edge events on gpio-sim lines work.
-- Removed the `nerves_unkernel` library; its custom GPIO backend is no
-  longer needed.
-- Gallery: hello_gpio runs unmodified; blinky added.
+- Breaking: removed the `nerves_unkernel` library; its custom GPIO backend
+  is no longer needed. Apps use circuits_gpio's standard backend.
+- Gallery: hello_gpio runs unmodified; blinky and hello_live_view added.
+  Examples can set the Mix environment, run host steps before the firmware
+  (Phoenix's assets.deploy) and replace text in project files.
 - Snapshots: the boot page's Snapshots dialog saves the running device in
   the browser and restores saved states. `mix nerves.unkernel.snapshot`
   takes snapshots of disk images outside the browser.
+- Boot page: the terminal's last row is no longer cut off.
 - Boot page: icon-only toolbar buttons and a shorter brand on phones (no
   horizontal scrolling).
 - Boot page: an extra-keys bar for on-screen keyboards (Esc, Tab, Ctrl,
   ^C, arrows, symbols, Paste), after unkernel's page.
-- Boot page: Preview of web servers in the device (Phoenix, LiveView,
-  Livebook). A service worker relays `vm/<id>/<port>/` to the guest's
+- Boot page: Preview of web servers in the device, tested with Phoenix
+  LiveView. A service worker relays `vm/<id>/<port>/` to the guest's
   127.0.0.1:<port> through `vm.fetch()`, and a WebSocket shim carries the
   page's sockets over `vm.connect()`. The page keeps the device's cookies
   itself. SDK patches: export `websocketOver`, and keep Set-Cookie values on
   `fetchOver()` responses.
+- CI reuses the system build when its inputs did not change, so pushes
+  that only change the page, the gallery or docs deploy in minutes.
 
 ## v0.1.0
 
