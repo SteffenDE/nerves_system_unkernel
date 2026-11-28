@@ -15,10 +15,11 @@
 - Removed the `nerves_unkernel` library; its custom GPIO backend is no
   longer needed.
 - Gallery: hello_gpio runs unmodified; blinky added.
-- Snapshots: the gallery starts examples from a first-boot snapshot (about
-  a second instead of 10-20 s); the boot page's Snapshots dialog saves the
-  running device in the browser and restores saved states.
-  `mix nerves.unkernel.snapshot` takes snapshots.
+- Snapshots: the boot page's Snapshots dialog saves the running device in
+  the browser and restores saved states. `mix nerves.unkernel.snapshot`
+  takes snapshots of disk images outside the browser.
+- Boot page: icon-only toolbar buttons and a shorter brand on phones (no
+  horizontal scrolling).
 
 ## v0.1.0
 

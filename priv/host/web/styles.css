@@ -513,6 +513,49 @@ code {
   }
 }
 
+/* Phones: icon-only buttons (aria-label keeps their names), a shorter bar. */
+@media (max-width: 640px) {
+  .top-bar {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .top-bar .button .label,
+  .top-bar .brand span {
+    display: none;
+  }
+
+  .top-bar .button {
+    padding: 5px 7px;
+  }
+
+  .top-bar .title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .top-bar .chip {
+    display: none;
+  }
+
+  .dialog-row {
+    flex-wrap: wrap;
+  }
+
+  .dialog-row .button {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .snapshot-item {
+    flex-wrap: wrap;
+  }
+
+  .snapshot-meta {
+    flex-basis: 100%;
+  }
+}
+
 /* Dialogs (the boot page's Snapshots) */
 
 .dialog {

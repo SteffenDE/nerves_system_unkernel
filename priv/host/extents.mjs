@@ -69,9 +69,9 @@ export async function openExtentDisk(sdk, url, { name = url, persist = true, log
  * `seed`: replace the overlay with these blocks first ([block, data] pairs,
  * from a saved snapshot), so the disk is exactly as it was then.
  *
- * Returns { disk, store, identity, fresh }: the CowDisk, its IdbStore (null
- * without IndexedDB), the base image's identity (compatibility of saved
- * snapshots), and whether the overlay was empty (the device never ran here).
+ * Returns { disk, store, identity }: the CowDisk, its IdbStore (null without
+ * IndexedDB) and the base image's identity (compatibility of saved
+ * snapshots).
  */
 export async function openDeviceDisk(sdk, { extents, image, name, persist = true, seed, log }) {
   const { HttpBase, CowDisk, IdbStore } = sdk;
@@ -86,11 +86,6 @@ export async function openDeviceDisk(sdk, { extents, image, name, persist = true
   }
   const store = persist && typeof indexedDB !== "undefined" ? new IdbStore(name, { log }) : null;
   if (store && seed) await store.seed(seed, base.identity);
-  let fresh = true;
-  if (store) {
-    const index = await store.open(base.identity, { onMismatch: "clear" });
-    fresh = index.keys.size === 0;
-  }
   const disk = await new CowDisk(base, { store, log }).open({ onMismatch: "clear" });
-  return { disk, store, identity: base.identity, fresh };
+  return { disk, store, identity: base.identity };
 }

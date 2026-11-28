@@ -14,17 +14,17 @@
     <span class="title" id="title"></span>
     <span class="chip accent" id="slot" hidden></span>
     <span class="status" id="status">Loading…</span>
-    <a class="button" id="source" hidden target="_blank" rel="noopener">
+    <a class="button" id="source" hidden target="_blank" rel="noopener" aria-label="Source" title="Source code">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/></svg>
-      Source
+      <span class="label">Source</span>
     </a>
-    <button class="button" id="snapshots-button" disabled title="Save the running device, or go back to a saved state">
+    <button class="button" id="snapshots-button" disabled aria-label="Snapshots" title="Save the running device, or go back to a saved state">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-      Snapshots
+      <span class="label">Snapshots</span>
     </button>
-    <button class="button" id="reset" title="Drop the changes this browser saved to the device's disk">
+    <button class="button" id="reset" aria-label="Reset disk" title="Drop the changes this browser saved to the device's disk">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg>
-      Reset disk
+      <span class="label">Reset disk</span>
     </button>
   </header>
   <div class="workspace">
@@ -70,7 +70,7 @@
 import * as sdk from "./unkernel/web.mjs";
 import { nervesBoot } from "./nerves-loader.mjs";
 import { openDeviceDisk } from "./extents.mjs";
-import { deleteSnapshot, gunzip, incompatibility, listSnapshots, loadSnapshot, saveSnapshot } from "./snapshots.mjs";
+import { deleteSnapshot, incompatibility, listSnapshots, loadSnapshot, saveSnapshot } from "./snapshots.mjs";
 
 const { checkSupport, createKernel, resetHttpDisk, domCodeToLinux, ABS_MAX, BTN_LEFT } = sdk;
 
@@ -79,8 +79,6 @@ const { checkSupport, createKernel, resetHttpDisk, domCodeToLinux, ABS_MAX, BTN_
 // ?title=TEXT   the page title; ?gallery=1 links the brand back to the gallery
 // ?source=URL   a GitHub link for the Source button
 // ?mem=MiB      guest memory (512)
-// ?snapshot=URL the published first-boot snapshot (gzip; boot.mjs snapshot),
-//               used while this browser has no changes for the device
 // ?restore=ID   resume a snapshot saved in this browser (snapshots.mjs); the
 //               page removes the parameter again
 const params = new URLSearchParams(location.search);
@@ -158,11 +156,9 @@ if (!support.ok) {
 const t0 = performance.now();
 setStatus("Downloading firmware…");
 
-// Which state to start from: a saved snapshot (?restore=ID), the published
-// first-boot snapshot (?snapshot=URL, only while the device never ran in
-// this browser), or a normal boot. A snapshot needs the disk exactly as it
-// was: a saved one brings a copy of the disk overlay, the published one was
-// taken on the image this page loads.
+// Start from a snapshot saved in this browser (?restore=ID), or boot. A
+// snapshot needs the disk exactly as it was, so a saved one brings a copy of
+// the disk overlay, which replaces the current one.
 let saved = null;
 const restoreId = params.get("restore");
 if (restoreId) {
@@ -174,7 +170,7 @@ if (restoreId) {
     term.writeln(`Could not load the saved snapshot: ${err.message}`);
   }
 }
-const { disk, store, identity, fresh } = await openDeviceDisk(sdk, {
+const { disk, store, identity } = await openDeviceDisk(sdk, {
   extents,
   image: extents ? undefined : image,
   name: diskName,
@@ -185,16 +181,6 @@ let restoredFrom = null;
 if (saved) {
   restore = saved.snapshot;
   restoredFrom = `"${saved.meta.label}"`;
-} else if (params.get("snapshot") && fresh) {
-  setStatus("Downloading snapshot…");
-  try {
-    const res = await fetch(params.get("snapshot"));
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    restore = sdk.decodeSnapshot(await gunzip(res));
-    restoredFrom = "the first-boot snapshot";
-  } catch (err) {
-    term.writeln(`Could not load the first-boot snapshot (${err.message}); booting instead.`);
-  }
 }
 // Same disk content, but this page's disk object: take its identity.
 if (restore) restore.disks = [disk.snapshotState()];
@@ -466,18 +452,6 @@ function setupSnapshots() {
 
   async function render() {
     list.replaceChildren();
-    if (params.get("snapshot")) {
-      const li = document.createElement("li");
-      li.className = "snapshot-item";
-      li.append(
-        Object.assign(document.createElement("div"), { className: "snapshot-meta", innerHTML: "<b>First boot</b><span class=\"muted\">The device right after its first boot. Drops this browser's changes.</span>" }),
-        confirmButton("Restore", "Drop changes and restore", async () => {
-          await resetHttpDisk(diskName);
-          location.reload();
-        }),
-      );
-      list.append(li);
-    }
     let items = [];
     try {
       items = await listSnapshots(diskName);

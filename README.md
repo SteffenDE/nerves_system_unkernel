@@ -173,22 +173,19 @@ line; the protocol is described at the top of
 
 ### Snapshots
 
-The boot page can start a device from a snapshot instead of booting it: a
-saved machine (memory, CPU and device state) that resumes in about a second.
-A snapshot only fits the disk exactly as it was when it was taken.
-
-- **First-boot snapshot.** The gallery build boots each example once
-  (`mix nerves.unkernel.snapshot`), snapshots it at the shell, and packs the
-  disk as it was then. The page uses it while the device has no changes in
-  this browser; afterwards it boots (or resumes a saved snapshot).
-- **Saved snapshots.** The Snapshots dialog saves the running device in this
-  browser (IndexedDB): the snapshot plus a copy of the disk changes it goes
-  with. Restoring one reloads the page into that state. Snapshots saved with
-  other firmware, another kernel build or another memory size are shown as
-  incompatible.
+The boot page's Snapshots dialog saves the running device in this browser
+(IndexedDB): its memory, CPU and device state, plus a copy of the disk
+changes it goes with, since a snapshot only fits the disk exactly as it was.
+Restoring one reloads the page and continues from that moment, in about a
+second. Snapshots saved with other firmware, another kernel build or another
+memory size are shown as incompatible. Devices always boot normally unless
+a snapshot is restored.
 
 Snapshots fail while a program waits on a GPIO interrupt: the kernel's
-interrupt thread does not park yet, so hello_gpio boots instead.
+interrupt thread does not park yet (hello_gpio).
+
+`mix nerves.unkernel.snapshot` takes a snapshot of a booted disk image
+outside the browser. The gallery does not use it.
 
 ## Using it
 

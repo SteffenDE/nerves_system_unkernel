@@ -15,10 +15,7 @@
 #      files (`extra_files`);
 #   2. runs `mix firmware`;
 #   3. boots it with `mix nerves.unkernel.check` until the shell starts;
-#   4. snapshots the booted device (`mix nerves.unkernel.snapshot`) for
-#      instant starts, and packs the post-snapshot disk with
-#      `mix nerves.unkernel.pack` into OUT_DIR/firmware/ (without a
-#      snapshot: the fresh firmware).
+#   4. packs it with `mix nerves.unkernel.pack` into OUT_DIR/firmware/.
 #
 # Then it writes the static site to OUT_DIR: the gallery page, the boot page
 # from priv/host/web, the loader and the unkernel web SDK.
@@ -116,38 +113,12 @@ built =
       cd: dir
     )
 
-    # A snapshot of the booted device for instant starts: boot a disk image
-    # in place, snapshot it at the shell, and pack that image (it holds the
-    # first boot's writes, which the snapshot expects). Without a snapshot
-    # (it fails while a program waits on a GPIO interrupt), pack the fresh
-    # firmware.
     name = Path.join([out_dir, "firmware", example.name])
-    image = Path.join(dir, "snapshot.img")
-    snapshot = name <> ".snap.gz"
-    cmd!.("mix", ["nerves.unkernel.image", "-o", image], cd: dir)
-
-    snapshot? =
-      cmd.(
-        "mix",
-        ["nerves.unkernel.snapshot", "--firmware", image, "--expect", example.ready, "-o", snapshot],
-        cd: dir
-      ) == 0
-
-    if snapshot? do
-      cmd!.("mix", ["nerves.unkernel.pack", "--firmware", image, "-o", name], cd: dir)
-    else
-      IO.puts("warning: no snapshot for #{example.name}; it boots on the page")
-      File.rm(snapshot)
-      cmd!.("mix", ["nerves.unkernel.pack", "-o", name], cd: dir)
-    end
-
-    File.rm(image)
+    cmd!.("mix", ["nerves.unkernel.pack", "-o", name], cd: dir)
 
     Map.merge(example, %{
       data_bytes: File.stat!(name <> ".data").size,
-      firmware: "firmware/#{example.name}",
-      snapshot: if(snapshot?, do: "firmware/#{example.name}.snap.gz"),
-      snapshot_bytes: if(snapshot?, do: File.stat!(snapshot).size)
+      firmware: "firmware/#{example.name}"
     })
   end
 
@@ -189,8 +160,6 @@ entries =
       "description" => e.description,
       "firmware" => e.firmware,
       "data_bytes" => e.data_bytes,
-      "snapshot" => e.snapshot,
-      "snapshot_bytes" => e.snapshot_bytes,
       "source" => "https://github.com/nerves-project/nerves_examples/tree/main/#{e.name}"
     }
   end
