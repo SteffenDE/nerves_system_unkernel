@@ -57,11 +57,40 @@ export class ExtentBase {
  * data is dropped.
  */
 export async function openExtentDisk(sdk, url, { name = url, persist = true, log } = {}) {
+  const { disk } = await openDeviceDisk(sdk, { extents: url, name, persist, log });
+  return disk;
+}
+
+/**
+ * The device's disk, for both image kinds: `extents` (NAME, for NAME.json and
+ * NAME.data) or `image` (a raw disk image read with Range requests). Writes
+ * go to a copy-on-write overlay in IndexedDB under `name`.
+ *
+ * `seed`: replace the overlay with these blocks first ([block, data] pairs,
+ * from a saved snapshot), so the disk is exactly as it was then.
+ *
+ * Returns { disk, store, identity, fresh }: the CowDisk, its IdbStore (null
+ * without IndexedDB), the base image's identity (compatibility of saved
+ * snapshots), and whether the overlay was empty (the device never ran here).
+ */
+export async function openDeviceDisk(sdk, { extents, image, name, persist = true, seed, log }) {
   const { HttpBase, CowDisk, IdbStore } = sdk;
-  const index = await (await fetch(`${url}.json`, { cache: "no-cache" })).json();
-  const dataSize = index.extents.reduce((sum, [, len]) => sum + len, 0);
-  const data = await HttpBase.open(new URL(`${url}.data`, location.href).href, { prefetch: dataSize, strict: true, log });
-  const base = new ExtentBase(index, data);
+  let base;
+  if (extents) {
+    const index = await (await fetch(`${extents}.json`, { cache: "no-cache" })).json();
+    const dataSize = index.extents.reduce((sum, [, len]) => sum + len, 0);
+    const data = await HttpBase.open(new URL(`${extents}.data`, location.href).href, { prefetch: dataSize, strict: true, log });
+    base = new ExtentBase(index, data);
+  } else {
+    base = await HttpBase.open(new URL(image, location.href).href, { log });
+  }
   const store = persist && typeof indexedDB !== "undefined" ? new IdbStore(name, { log }) : null;
-  return new CowDisk(base, { store, log }).open({ onMismatch: "clear" });
+  if (store && seed) await store.seed(seed, base.identity);
+  let fresh = true;
+  if (store) {
+    const index = await store.open(base.identity, { onMismatch: "clear" });
+    fresh = index.keys.size === 0;
+  }
+  const disk = await new CowDisk(base, { store, log }).open({ onMismatch: "clear" });
+  return { disk, store, identity: base.identity, fresh };
 }

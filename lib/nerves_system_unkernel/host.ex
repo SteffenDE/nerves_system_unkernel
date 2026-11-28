@@ -11,7 +11,7 @@ defmodule NervesSystemUnkernel.Host do
   """
 
   @min_node_major 24
-  @tool_files ~w(boot.mjs image.mjs extents.mjs nerves-loader.mjs serve.mjs test-loader.mjs
+  @tool_files ~w(boot.mjs image.mjs extents.mjs snapshots.mjs nerves-loader.mjs serve.mjs test-loader.mjs
                  package.json package-lock.json web/index.html web/styles.css)
 
   @doc """

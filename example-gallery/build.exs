@@ -15,7 +15,10 @@
 #      files (`extra_files`);
 #   2. runs `mix firmware`;
 #   3. boots it with `mix nerves.unkernel.check` until the shell starts;
-#   4. packs it with `mix nerves.unkernel.pack` into OUT_DIR/firmware/.
+#   4. snapshots the booted device (`mix nerves.unkernel.snapshot`) for
+#      instant starts, and packs the post-snapshot disk with
+#      `mix nerves.unkernel.pack` into OUT_DIR/firmware/ (without a
+#      snapshot: the fresh firmware).
 #
 # Then it writes the static site to OUT_DIR: the gallery page, the boot page
 # from priv/host/web, the loader and the unkernel web SDK.
@@ -38,13 +41,17 @@ work = System.get_env("GALLERY_WORK_DIR") || Path.join(System.tmp_dir!(), "nerve
 File.mkdir_p!(work)
 File.mkdir_p!(Path.join(out_dir, "firmware"))
 
-cmd! = fn cmd, args, opts ->
+cmd = fn cmd, args, opts ->
   IO.puts("$ #{Enum.join([cmd | args], " ")}")
   env = [{"MIX_TARGET", "unkernel"} | Keyword.get(opts, :env, [])]
+  {_, status} = System.cmd(cmd, args, cd: opts[:cd], env: env, into: IO.stream(), stderr_to_stdout: true)
+  status
+end
 
-  case System.cmd(cmd, args, cd: opts[:cd], env: env, into: IO.stream(), stderr_to_stdout: true) do
-    {_, 0} -> :ok
-    {_, status} -> raise "#{cmd} #{Enum.join(args, " ")} failed with exit status #{status}"
+cmd! = fn command, args, opts ->
+  case cmd.(command, args, opts) do
+    0 -> :ok
+    status -> raise "#{command} #{Enum.join(args, " ")} failed with exit status #{status}"
   end
 end
 
@@ -109,12 +116,38 @@ built =
       cd: dir
     )
 
+    # A snapshot of the booted device for instant starts: boot a disk image
+    # in place, snapshot it at the shell, and pack that image (it holds the
+    # first boot's writes, which the snapshot expects). Without a snapshot
+    # (it fails while a program waits on a GPIO interrupt), pack the fresh
+    # firmware.
     name = Path.join([out_dir, "firmware", example.name])
-    cmd!.("mix", ["nerves.unkernel.pack", "-o", name], cd: dir)
+    image = Path.join(dir, "snapshot.img")
+    snapshot = name <> ".snap.gz"
+    cmd!.("mix", ["nerves.unkernel.image", "-o", image], cd: dir)
+
+    snapshot? =
+      cmd.(
+        "mix",
+        ["nerves.unkernel.snapshot", "--firmware", image, "--expect", example.ready, "-o", snapshot],
+        cd: dir
+      ) == 0
+
+    if snapshot? do
+      cmd!.("mix", ["nerves.unkernel.pack", "--firmware", image, "-o", name], cd: dir)
+    else
+      IO.puts("warning: no snapshot for #{example.name}; it boots on the page")
+      File.rm(snapshot)
+      cmd!.("mix", ["nerves.unkernel.pack", "-o", name], cd: dir)
+    end
+
+    File.rm(image)
 
     Map.merge(example, %{
       data_bytes: File.stat!(name <> ".data").size,
-      firmware: "firmware/#{example.name}"
+      firmware: "firmware/#{example.name}",
+      snapshot: if(snapshot?, do: "firmware/#{example.name}.snap.gz"),
+      snapshot_bytes: if(snapshot?, do: File.stat!(snapshot).size)
     })
   end
 
@@ -135,6 +168,7 @@ File.cp!(Path.join(host, "web/index.html"), Path.join(out_dir, "run.html"))
 File.cp!(Path.join(host, "web/styles.css"), Path.join(out_dir, "styles.css"))
 File.cp!(Path.join(host, "nerves-loader.mjs"), Path.join(out_dir, "nerves-loader.mjs"))
 File.cp!(Path.join(host, "extents.mjs"), Path.join(out_dir, "extents.mjs"))
+File.cp!(Path.join(host, "snapshots.mjs"), Path.join(out_dir, "snapshots.mjs"))
 File.cp!(Path.join(gallery, "site/index.html"), Path.join(out_dir, "index.html"))
 
 # Merge with examples built by earlier runs into the same OUT_DIR.
@@ -155,6 +189,8 @@ entries =
       "description" => e.description,
       "firmware" => e.firmware,
       "data_bytes" => e.data_bytes,
+      "snapshot" => e.snapshot,
+      "snapshot_bytes" => e.snapshot_bytes,
       "source" => "https://github.com/nerves-project/nerves_examples/tree/main/#{e.name}"
     }
   end

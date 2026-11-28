@@ -96,12 +96,14 @@ export async function readSlotKernel(disk, env, slot) {
  * when the image has no kernel in the slot; the host then uses the kernel
  * that ships with the unkernel SDK.
  */
-export async function nervesBoot(disk, { extra = "", bootlimit = DEFAULT_BOOTLIMIT, log = () => {} } = {}) {
+export async function nervesBoot(disk, { extra = "", bootlimit = DEFAULT_BOOTLIMIT, countBoot = true, log = () => {} } = {}) {
   const env = await readNervesEnv(disk);
   let slot = env.nerves_fw_active === "b" ? "b" : "a";
   let fellBack = false;
 
-  if (env.upgrade_available === "1") {
+  // countBoot: false for a snapshot restore, which resumes a boot that was
+  // already counted, on a disk that must stay as the snapshot left it.
+  if (countBoot && env.upgrade_available === "1") {
     const count = Number(env.bootcount ?? 0) + 1;
     const other = slot === "a" ? "b" : "a";
     if (count > bootlimit && env[`${other}.nerves_fw_platform`]) {

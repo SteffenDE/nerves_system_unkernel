@@ -18,6 +18,10 @@
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/></svg>
       Source
     </a>
+    <button class="button" id="snapshots-button" disabled title="Save the running device, or go back to a saved state">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      Snapshots
+    </button>
     <button class="button" id="reset" title="Drop the changes this browser saved to the device's disk">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg>
       Reset disk
@@ -44,20 +48,41 @@
     </aside>
   </div>
 </div>
+<dialog class="dialog" id="snapshots-dialog" aria-labelledby="snapshots-title">
+  <form method="dialog" class="dialog-header">
+    <h2 id="snapshots-title">Snapshots</h2>
+    <button class="icon-button" value="close" aria-label="Close">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </form>
+  <p class="muted dialog-lead">A snapshot saves the running device: its memory and its disk. Restoring one
+    continues from exactly that moment. Snapshots are kept in this browser.</p>
+  <div class="dialog-row">
+    <input class="input" id="snapshot-label" type="text" maxlength="80" aria-label="Snapshot name">
+    <button class="button primary" id="snapshot-save">Save snapshot</button>
+  </div>
+  <p class="dialog-message" id="snapshot-message" role="status"></p>
+  <ul class="snapshot-list" id="snapshot-list"></ul>
+</dialog>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
 <script type="module">
 import * as sdk from "./unkernel/web.mjs";
 import { nervesBoot } from "./nerves-loader.mjs";
-import { openExtentDisk } from "./extents.mjs";
+import { openDeviceDisk } from "./extents.mjs";
+import { deleteSnapshot, gunzip, incompatibility, listSnapshots, loadSnapshot, saveSnapshot } from "./snapshots.mjs";
 
-const { checkSupport, createKernel, openHttpDisk, resetHttpDisk, domCodeToLinux, ABS_MAX, BTN_LEFT } = sdk;
+const { checkSupport, createKernel, resetHttpDisk, domCodeToLinux, ABS_MAX, BTN_LEFT } = sdk;
 
 // ?img=URL      a raw disk image, read with Range requests (boot.mjs serve)
 // ?extents=NAME a compact image, NAME.json + NAME.data (boot.mjs pack; the gallery)
 // ?title=TEXT   the page title; ?gallery=1 links the brand back to the gallery
 // ?source=URL   a GitHub link for the Source button
 // ?mem=MiB      guest memory (512)
+// ?snapshot=URL the published first-boot snapshot (gzip; boot.mjs snapshot),
+//               used while this browser has no changes for the device
+// ?restore=ID   resume a snapshot saved in this browser (snapshots.mjs); the
+//               page removes the parameter again
 const params = new URLSearchParams(location.search);
 const extents = params.get("extents");
 const image = extents ?? params.get("img") ?? "firmware.img";
@@ -132,17 +157,56 @@ if (!support.ok) {
 
 const t0 = performance.now();
 setStatus("Downloading firmware…");
-const disk = extents
-  ? await openExtentDisk(sdk, extents, { name: diskName })
-  : await openHttpDisk(image, { name: diskName });
-const { slot, cmdline, kernel } = await nervesBoot(disk, { log: (m) => term.writeln(`[loader] ${m}`) });
+
+// Which state to start from: a saved snapshot (?restore=ID), the published
+// first-boot snapshot (?snapshot=URL, only while the device never ran in
+// this browser), or a normal boot. A snapshot needs the disk exactly as it
+// was: a saved one brings a copy of the disk overlay, the published one was
+// taken on the image this page loads.
+let saved = null;
+const restoreId = params.get("restore");
+if (restoreId) {
+  params.delete("restore");
+  history.replaceState(null, "", `${location.pathname}?${params}`);
+  try {
+    saved = await loadSnapshot(sdk, restoreId);
+  } catch (err) {
+    term.writeln(`Could not load the saved snapshot: ${err.message}`);
+  }
+}
+const { disk, store, identity, fresh } = await openDeviceDisk(sdk, {
+  extents,
+  image: extents ? undefined : image,
+  name: diskName,
+  seed: saved?.overlay,
+});
+let restore = null;
+let restoredFrom = null;
+if (saved) {
+  restore = saved.snapshot;
+  restoredFrom = `"${saved.meta.label}"`;
+} else if (params.get("snapshot") && fresh) {
+  setStatus("Downloading snapshot…");
+  try {
+    const res = await fetch(params.get("snapshot"));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    restore = sdk.decodeSnapshot(await gunzip(res));
+    restoredFrom = "the first-boot snapshot";
+  } catch (err) {
+    term.writeln(`Could not load the first-boot snapshot (${err.message}); booting instead.`);
+  }
+}
+// Same disk content, but this page's disk object: take its identity.
+if (restore) restore.disks = [disk.snapshotState()];
+
+const { slot, cmdline, kernel } = await nervesBoot(disk, { countBoot: !restore, log: (m) => term.writeln(`[loader] ${m}`) });
 setStatus(cmdline);
 const slotChip = document.getElementById("slot");
 slotChip.textContent = `slot ${slot}`;
 slotChip.hidden = false;
 
 // The kernel comes from the image's kernel slot; without one, from the SDK.
-const vm = await createKernel({
+const kernelOptions = {
   ...(kernel ? { kernel } : {}),
   initrd: null,
   cmdline,
@@ -150,7 +214,23 @@ const vm = await createKernel({
   memoryMiB: mem,
   display: { width: 640, height: 480 },
   onDisplay: (mode) => showScreen(mode),
-});
+};
+let vm;
+if (restore) {
+  try {
+    vm = await createKernel({ ...kernelOptions, restore });
+  } catch (err) {
+    term.writeln(`Could not resume ${restoredFrom}: ${err.message}. Booting instead.`);
+    restore = null;
+  }
+}
+vm ??= await createKernel(kernelOptions);
+if (restore) {
+  window.restoredAt = (performance.now() - t0) / 1000;
+  // The console's earlier output is not part of the snapshot.
+  term.writeln(`\x1b[2m[Resumed from ${restoredFrom} after ${window.restoredAt.toFixed(1)} s. Press Enter for a prompt.]\x1b[0m`);
+  setStatus(`Resumed from ${restoredFrom} after ${window.restoredAt.toFixed(1)} s · ${cmdline}`);
+}
 setupScreenInput(vm);
 setupGpio(vm);
 window.vm = vm;
@@ -343,6 +423,124 @@ function setupGpio(vm) {
       render();
     }
   })();
+}
+
+// --- Snapshots: save the running device, resume saved states -------------
+setupSnapshots();
+
+function setupSnapshots() {
+  const button = document.getElementById("snapshots-button");
+  const dialog = document.getElementById("snapshots-dialog");
+  const list = document.getElementById("snapshot-list");
+  const label = document.getElementById("snapshot-label");
+  const save = document.getElementById("snapshot-save");
+  const message = document.getElementById("snapshot-message");
+  const setMessage = (text, error = false) => { message.textContent = text; message.classList.toggle("error", error); };
+  const kernelBuild = vm.kernel?.fingerprint;
+  const here = { base: identity, memoryMiB: mem, kernel: kernelBuild };
+  const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+  if (!store) {
+    button.title = "Snapshots need IndexedDB, which this browser does not offer here.";
+    return;
+  }
+  button.disabled = false;
+
+  const resumeUrl = (id) => {
+    const p = new URLSearchParams(location.search);
+    p.set("restore", id);
+    return `${location.pathname}?${p}`;
+  };
+
+  // A confirmation inside the row: the action runs on the second click.
+  const confirmButton = (text, confirmText, run) => {
+    const b = Object.assign(document.createElement("button"), { className: "button", textContent: text, type: "button" });
+    b.addEventListener("click", () => {
+      if (b.dataset.armed) return run();
+      b.dataset.armed = "1";
+      b.textContent = confirmText;
+      b.classList.add("danger");
+      setTimeout(() => { delete b.dataset.armed; b.textContent = text; b.classList.remove("danger"); }, 4000);
+    });
+    return b;
+  };
+
+  async function render() {
+    list.replaceChildren();
+    if (params.get("snapshot")) {
+      const li = document.createElement("li");
+      li.className = "snapshot-item";
+      li.append(
+        Object.assign(document.createElement("div"), { className: "snapshot-meta", innerHTML: "<b>First boot</b><span class=\"muted\">The device right after its first boot. Drops this browser's changes.</span>" }),
+        confirmButton("Restore", "Drop changes and restore", async () => {
+          await resetHttpDisk(diskName);
+          location.reload();
+        }),
+      );
+      list.append(li);
+    }
+    let items = [];
+    try {
+      items = await listSnapshots(diskName);
+    } catch (err) {
+      setMessage(`Could not read the saved snapshots: ${err.message}`, true);
+    }
+    for (const meta of items) {
+      const why = incompatibility(meta, here);
+      const li = document.createElement("li");
+      li.className = "snapshot-item";
+      const info = document.createElement("div");
+      info.className = "snapshot-meta";
+      info.append(
+        Object.assign(document.createElement("b"), { textContent: meta.label }),
+        Object.assign(document.createElement("span"), {
+          className: "muted",
+          textContent: `${fmt.format(meta.createdAt)} · ${(meta.size / 1048576).toFixed(1)} MB${why ? ` · ${why}` : ""}`,
+        }),
+      );
+      const restoreButton = confirmButton("Restore", "Replace the running device", () => location.assign(resumeUrl(meta.id)));
+      restoreButton.disabled = !!why;
+      const deleteButton = confirmButton("Delete", "Delete for good", async () => {
+        await deleteSnapshot(meta.id);
+        render();
+      });
+      li.append(info, restoreButton, deleteButton);
+      list.append(li);
+    }
+    if (!items.length) {
+      list.append(Object.assign(document.createElement("li"), { className: "muted snapshot-empty", textContent: "No saved snapshots yet." }));
+    }
+  }
+
+  button.addEventListener("click", () => {
+    label.value = `Snapshot ${fmt.format(Date.now())}`;
+    setMessage("");
+    render();
+    dialog.showModal();
+  });
+
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    setMessage("Saving…");
+    const started = performance.now();
+    try {
+      // At the snapshot point the disks are durable, so the overlay copy
+      // matches the snapshot; then the device continues.
+      await vm.snapshot({
+        commit: async (snapshot) => {
+          const overlay = await store.readAll();
+          await saveSnapshot({ sdk, disk: diskName, label: label.value.trim() || "Snapshot", base: identity, memoryMiB: mem, snapshot, overlay });
+        },
+        hold: () => "continue",
+      });
+      setMessage(`Saved in ${((performance.now() - started) / 1000).toFixed(1)} s.`);
+      label.value = `Snapshot ${fmt.format(Date.now())}`;
+      render();
+    } catch (err) {
+      setMessage(`Could not save the snapshot: ${err.message}`, true);
+    } finally {
+      save.disabled = false;
+    }
+  });
 }
 
 const { code, kind } = await vm.exited;

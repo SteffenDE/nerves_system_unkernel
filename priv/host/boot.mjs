@@ -6,6 +6,11 @@
 //                                                image for static hosting (extents.mjs)
 //   nerves-unkernel run app.img|app.fw [opts]    boot in this terminal (Ctrl-] quits)
 //   nerves-unkernel serve app.img|app.fw [opts]  serve the browser page
+//   nerves-unkernel snapshot app.img --expect REGEX -o NAME.snap.gz [opts]
+//                                                boot a disk image in place with the boot
+//                                                page's devices, snapshot it once the console
+//                                                matches REGEX, write the snapshot gzipped;
+//                                                the image keeps the disk as of the snapshot
 //   nerves-unkernel check app.img|app.fw --expect REGEX [opts]
 //                                                boot without a terminal; exit 0 once the
 //                                                console matches REGEX, 1 on --fail REGEX,
@@ -13,11 +18,13 @@
 //
 // run options:   --mem MiB (512)  --snapshot  --net  --append ARGS  --sdk-kernel
 // check options: the run options, --fail REGEX, --timeout SECONDS (300), --quiet
+// snapshot options: --mem MiB (512), --settle SECONDS (4), --timeout SECONDS (300)
 // serve options: --host ADDR (127.0.0.1)  --port N (8080)  --log
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createKernel, directBackend, openDisk } from "unkernel/node";
+import { createKernel, directBackend, encodeSnapshot, openDisk } from "unkernel/node";
 import { fwToImage, packImage, writePrefetchHeader } from "./image.mjs";
 import { nervesBoot } from "./nerves-loader.mjs";
 import { serve } from "./serve.mjs";
@@ -27,7 +34,8 @@ const usage = `usage:
   nerves-unkernel pack app.fw|app.img -o NAME
   nerves-unkernel run app.img|app.fw [--mem MiB] [--snapshot] [--net] [--append ARGS] [--sdk-kernel]
   nerves-unkernel serve app.img|app.fw [--host ADDR] [--port N] [--log]
-  nerves-unkernel check app.img|app.fw --expect REGEX [--fail REGEX] [--timeout S] [--quiet] [run options]`;
+  nerves-unkernel check app.img|app.fw --expect REGEX [--fail REGEX] [--timeout S] [--quiet] [run options]
+  nerves-unkernel snapshot app.img --expect REGEX -o NAME.snap.gz [--mem MiB] [--settle S] [--timeout S]`;
 
 function parse(argv) {
   const opts = { _: [] };
@@ -127,6 +135,55 @@ async function check(opts) {
   return outcome.ok ? 0 : 1;
 }
 
+// The devices of the boot page (web/index.html): a restore needs the same.
+export const PAGE_DISPLAY = { width: 640, height: 480 };
+
+// Boot a disk image in place (its file keeps the guest's writes), snapshot it
+// at the console's REGEX, and write the snapshot gzipped. The page restores
+// it against the packed image of the same file.
+async function snapshot(opts) {
+  if (!opts.expect || !opts.out) throw new Error("snapshot: --expect REGEX and -o NAME.snap.gz are required");
+  const image = opts._[0];
+  if (image.endsWith(".fw")) throw new Error("snapshot: give a disk image (mix nerves.unkernel.image), not a .fw");
+  const expect = new RegExp(opts.expect);
+  const timeoutMs = Number(opts.timeout ?? 300) * 1000;
+  const disk = await openDisk(image);
+  const boot = await nervesBoot(disk);
+  const started = Date.now();
+  const vm = await createKernel({
+    ...(boot.kernel ? { kernel: boot.kernel } : {}),
+    initrd: null,
+    cmdline: boot.cmdline,
+    disks: [disk],
+    memoryMiB: Number(opts.mem ?? 512),
+    display: PAGE_DISPLAY,
+  });
+  let text = "";
+  const decoder = new TextDecoder();
+  vm.onOutput((bytes) => { text = (text + decoder.decode(bytes, { stream: true })).slice(-65536); });
+  while (!expect.test(text)) {
+    if (Date.now() - started > timeoutMs) {
+      process.stderr.write(`[nerves-unkernel] snapshot: no match within ${timeoutMs / 1000} s; last console output:\n${text.slice(-2048)}\n`);
+      await vm.stop();
+      return 1;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  // Let the boot settle (late log lines, the board connecting) before saving.
+  await new Promise((r) => setTimeout(r, Number(opts.settle ?? 4) * 1000));
+  try {
+    const snap = await vm.snapshot({ stop: true });
+    const gz = gzipSync(encodeSnapshot(snap), { level: 9 });
+    writeFileSync(opts.out, gz);
+    process.stderr.write(`[nerves-unkernel] snapshot after ${((Date.now() - started) / 1000).toFixed(1)} s: ${opts.out}, ${(gz.length / 1048576).toFixed(1)} MiB\n`);
+    return 0;
+  } catch (err) {
+    process.stderr.write(`[nerves-unkernel] snapshot failed: ${err.message}\n`);
+    await vm.stop?.();
+    return 1;
+  }
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const opts = parse(rest);
 if (!opts._[0]) {
@@ -144,6 +201,8 @@ if (cmd === "image") {
   console.log(`${opts.out}.data: ${(dataSize / 1048576).toFixed(1)} MiB of a ${(size / 1048576).toFixed(1)} MiB disk`);
 } else if (cmd === "run") {
   await run(opts);
+} else if (cmd === "snapshot") {
+  process.exit(await snapshot(opts));
 } else if (cmd === "check") {
   process.exit(await check(opts));
 } else if (cmd === "serve") {

@@ -171,6 +171,25 @@ delivers edge events, so `set_interrupts/2` and `subscribe/2` work.
 line; the protocol is described at the top of
 `package/unkernel-hw/src/unkernel-hw.c`.
 
+### Snapshots
+
+The boot page can start a device from a snapshot instead of booting it: a
+saved machine (memory, CPU and device state) that resumes in about a second.
+A snapshot only fits the disk exactly as it was when it was taken.
+
+- **First-boot snapshot.** The gallery build boots each example once
+  (`mix nerves.unkernel.snapshot`), snapshots it at the shell, and packs the
+  disk as it was then. The page uses it while the device has no changes in
+  this browser; afterwards it boots (or resumes a saved snapshot).
+- **Saved snapshots.** The Snapshots dialog saves the running device in this
+  browser (IndexedDB): the snapshot plus a copy of the disk changes it goes
+  with. Restoring one reloads the page into that state. Snapshots saved with
+  other firmware, another kernel build or another memory size are shown as
+  incompatible.
+
+Snapshots fail while a program waits on a GPIO interrupt: the kernel's
+interrupt thread does not park yet, so hello_gpio boots instead.
+
 ## Using it
 
 Add the system to an app like any other Nerves system. It is not on Hex
@@ -202,6 +221,8 @@ mix nerves.unkernel.image -o app.img             # disk image that keeps changes
 mix nerves.unkernel.run --firmware app.img       # boot that image
 mix nerves.unkernel.serve --host 0.0.0.0         # browser page at http://HOST:8080/
 mix nerves.unkernel.pack -o site/app             # compact image for static hosting (app.data, app.json)
+mix nerves.unkernel.snapshot --firmware app.img --expect 'Interactive Elixir' -o app.snap.gz
+                                                 # snapshot of the booted device, for instant starts
 ```
 
 `mix help nerves.unkernel.run` and the others list all options. The same
