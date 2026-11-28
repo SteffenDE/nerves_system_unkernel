@@ -17,7 +17,30 @@
   #status { color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
   button { background: #21262d; color: var(--fg); border: 1px solid #30363d;
     border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-  #term { flex: 1; min-height: 0; padding: 8px 16px; }
+  #layout { flex: 1; min-height: 0; display: flex; }
+  #term { flex: 1; min-width: 0; min-height: 0; padding: 8px 16px; }
+  #devices { width: 340px; border-left: 1px solid #30363d; padding: 12px 16px;
+    overflow: auto; display: flex; flex-direction: column; gap: 16px; }
+  #devices[hidden], #devices section[hidden] { display: none; }
+  #devices h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); margin: 0 0 8px; }
+  #screen { width: 100%; image-rendering: pixelated; background: #000;
+    border: 1px solid #30363d; border-radius: 4px; outline: none; touch-action: none; }
+  #screen:focus { border-color: var(--accent); }
+  .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+  .gpio-row { display: flex; align-items: center; gap: 10px; padding: 4px 0;
+    font-family: ui-monospace, monospace; font-size: 13px; }
+  .gpio-row .name { width: 64px; }
+  .gpio-row .meta { color: var(--muted); font-size: 12px; flex: 1; }
+  .led { width: 18px; height: 18px; border-radius: 50%; background: #2d333b;
+    border: 1px solid #444c56; }
+  .led.on { background: #3fb950; box-shadow: 0 0 10px #3fb950; border-color: #3fb950; }
+  .gpio-row button { min-width: 64px; user-select: none; touch-action: none; }
+  .gpio-row button.down { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @media (max-width: 800px) {
+    #layout { flex-direction: column; }
+    #devices { width: auto; border-left: 0; border-top: 1px solid #30363d; max-height: 50%; }
+  }
 </style>
 </head>
 <body>
@@ -28,7 +51,21 @@
   <span style="flex:1"></span>
   <button id="reset" title="Drop the saved changes to the disk image">Reset disk</button>
 </header>
-<div id="term"></div>
+<div id="layout">
+  <div id="term"></div>
+  <aside id="devices" hidden>
+    <section id="screen-panel" hidden>
+      <h2>Screen</h2>
+      <canvas id="screen" tabindex="0" width="640" height="480"></canvas>
+      <p class="hint">/dev/fb0. Click the screen to send keys and the pointer to the device.</p>
+    </section>
+    <section id="gpio-panel" hidden>
+      <h2>GPIO</h2>
+      <div id="gpio"></div>
+      <p class="hint">Virtual GPIO from nerves_unkernel. Hold a button to drive its input.</p>
+    </section>
+  </aside>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
 <script type="module">
@@ -36,7 +73,7 @@ import * as sdk from "./unkernel/web.mjs";
 import { nervesBoot } from "./nerves-loader.mjs";
 import { openExtentDisk } from "./extents.mjs";
 
-const { checkSupport, createKernel, openHttpDisk, resetHttpDisk } = sdk;
+const { checkSupport, createKernel, openHttpDisk, resetHttpDisk, domCodeToLinux, ABS_MAX, BTN_LEFT } = sdk;
 
 // ?img=URL      a raw disk image, read with Range requests (boot.mjs serve)
 // ?extents=NAME a compact image, NAME.json + NAME.data (boot.mjs pack; the gallery)
@@ -83,7 +120,17 @@ const { slot, cmdline, kernel } = await nervesBoot(disk, { log: (m) => term.writ
 setStatus(`slot ${slot} · ${cmdline}`);
 
 // The kernel comes from the image's kernel slot; without one, from the SDK.
-const vm = await createKernel({ ...(kernel ? { kernel } : {}), initrd: null, cmdline, disks: [disk], memoryMiB: mem });
+const vm = await createKernel({
+  ...(kernel ? { kernel } : {}),
+  initrd: null,
+  cmdline,
+  disks: [disk],
+  memoryMiB: mem,
+  display: { width: 640, height: 480 },
+  onDisplay: (mode) => showScreen(mode),
+});
+setupScreenInput(vm);
+setupGpio(vm);
 window.vm = vm;
 const dec = new TextDecoder();
 let seenIex = false;
@@ -99,6 +146,156 @@ term.onData((d) => vm.write(d));
 const resize = () => { fit.fit(); vm.resize(term.cols, term.rows); };
 addEventListener("resize", resize);
 resize();
+
+// --- Screen: /dev/fb0 on a canvas, keys and pointer through evdev ---------
+function showDevices() {
+  const any = !document.getElementById("screen-panel").hidden || !document.getElementById("gpio-panel").hidden;
+  document.getElementById("devices").hidden = !any;
+  dispatchEvent(new Event("resize"));
+}
+
+let drawing = false;
+function showScreen(mode) {
+  const panel = document.getElementById("screen-panel");
+  panel.hidden = !mode;
+  showDevices();
+  if (mode && !drawing) {
+    drawing = true;
+    const canvas = document.getElementById("screen");
+    const ctx = canvas.getContext("2d");
+    const draw = () => {
+      if (!drawing) return;
+      const f = window.vm?.frame();
+      if (f) {
+        if (canvas.width !== f.width || canvas.height !== f.height) {
+          canvas.width = f.width;
+          canvas.height = f.height;
+        }
+        ctx.putImageData(new ImageData(f.data, f.width, f.height), 0, 0);
+      }
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  } else if (!mode) {
+    drawing = false;
+  }
+}
+
+function setupScreenInput(vm) {
+  const canvas = document.getElementById("screen");
+  const key = (e, down) => {
+    const code = domCodeToLinux(e.code);
+    if (code && vm.evdev.keyboardOpen) {
+      vm.evdev.key(code, down);
+      e.preventDefault();
+    }
+  };
+  canvas.addEventListener("keydown", (e) => key(e, true));
+  canvas.addEventListener("keyup", (e) => key(e, false));
+  canvas.addEventListener("blur", () => vm.evdev.releaseAll());
+  const point = (e) => {
+    const r = canvas.getBoundingClientRect();
+    const x = Math.round(((e.clientX - r.left) / r.width) * ABS_MAX);
+    const y = Math.round(((e.clientY - r.top) / r.height) * ABS_MAX);
+    vm.evdev.moveTo(Math.max(0, Math.min(ABS_MAX, x)), Math.max(0, Math.min(ABS_MAX, y)));
+  };
+  canvas.addEventListener("pointermove", point);
+  canvas.addEventListener("pointerdown", (e) => { canvas.focus(); point(e); vm.evdev.tabletButton(BTN_LEFT, true); });
+  canvas.addEventListener("pointerup", (e) => { point(e); vm.evdev.tabletButton(BTN_LEFT, false); });
+}
+
+// --- GPIO: nerves_unkernel's virtual lines over vsock port 7100 ----------
+function setupGpio(vm) {
+  const lines = new Map();
+  let writer = null;
+  const send = (msg) => writer?.write(JSON.stringify(msg) + "\n").catch(() => {});
+  const board = document.getElementById("gpio");
+  const pressed = new Set();
+  const releaseAll = () => {
+    for (const line of pressed) window.gpio.release(line);
+    pressed.clear();
+    for (const b of board.querySelectorAll("button.down")) b.classList.remove("down");
+  };
+  document.addEventListener("pointerup", releaseAll);
+  document.addEventListener("pointercancel", releaseAll);
+  window.addEventListener("blur", releaseAll);
+  window.gpio = { lines, press: (line) => send({ type: "gpio", op: "press", line }), release: (line) => send({ type: "gpio", op: "release", line }) };
+
+  const render = () => {
+    board.replaceChildren();
+    for (const l of [...lines.values()].sort((a, b) => a.line - b.line)) {
+      const row = document.createElement("div");
+      row.className = "gpio-row";
+      row.dataset.line = l.line;
+      const name = Object.assign(document.createElement("span"), { className: "name", textContent: l.label });
+      const led = Object.assign(document.createElement("span"), { className: "led" + (l.value ? " on" : "") });
+      const meta = Object.assign(document.createElement("span"), {
+        className: "meta",
+        textContent: `${l.direction}${l.pull && l.pull !== "not_set" ? ", " + l.pull : ""} = ${l.value}`,
+      });
+      row.append(name, led, meta);
+      if (l.direction === "input") {
+        // Rows are rebuilt on every change, so the pressed state lives in
+        // `pressed`, and releases come from the document-wide listener below.
+        const button = Object.assign(document.createElement("button"), {
+          textContent: "Press",
+          className: pressed.has(l.line) ? "down" : "",
+        });
+        button.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          if (pressed.has(l.line)) return;
+          pressed.add(l.line);
+          button.classList.add("down");
+          window.gpio.press(l.line);
+        });
+        row.append(button);
+      }
+      board.append(row);
+    }
+    document.getElementById("gpio-panel").hidden = lines.size === 0;
+    showDevices();
+  };
+
+  const handle = (msg) => {
+    if (msg.type !== "gpio") return;
+    if (msg.op === "state") {
+      lines.clear();
+      for (const l of msg.lines) lines.set(l.line, l);
+    } else if (msg.op === "line") {
+      if (msg.line.direction) lines.set(msg.line.line, msg.line);
+      else lines.delete(msg.line.line);
+    }
+    render();
+  };
+
+  const listener = vm.vsock.listen(7100);
+  (async () => {
+    for (;;) {
+      const conn = await listener.accept();
+      if (!conn) return;
+      writer?.releaseLock?.();
+      writer = conn.writable.getWriter();
+      await writer.write('{"type":"hello"}\n');
+      let buffer = "";
+      const reader = conn.readable.pipeThrough(new TextDecoderStream()).getReader();
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += value;
+          let nl;
+          while ((nl = buffer.indexOf("\n")) >= 0) {
+            const line = buffer.slice(0, nl);
+            buffer = buffer.slice(nl + 1);
+            try { handle(JSON.parse(line)); } catch {}
+          }
+        }
+      } catch {}
+      lines.clear();
+      render();
+    }
+  })();
+}
 
 const { code, kind } = await vm.exited;
 await vm.sync?.().catch(() => {});

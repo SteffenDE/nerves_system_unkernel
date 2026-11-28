@@ -67,6 +67,13 @@ jobs:
           mix deps.get
           mix firmware
           mix nerves.unkernel.image -o "$RUNNER_TEMP/smoke.img"
+      - name: nerves_unkernel tests
+        working-directory: nerves_unkernel
+        env:
+          MIX_TARGET: host
+        run: |
+          mix deps.get
+          mix test
       - name: Loader test
         working-directory: priv/host
         run: |
@@ -100,7 +107,9 @@ jobs:
           fwup-version: ${{ env.FWUP_VERSION }}
           node-version: ${{ env.NODE_VERSION }}
       - name: Build gallery
-        run: elixir example-gallery/build.exs nerves_examples "$RUNNER_TEMP/site"
+        run: |
+          export GALLERY_WORK_DIR="$RUNNER_TEMP/gallery-work"
+          elixir example-gallery/build.exs nerves_examples "$RUNNER_TEMP/site"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: ${{ runner.temp }}/site

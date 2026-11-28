@@ -10,7 +10,8 @@
 #
 #   1. copies the project and adds an :unkernel target that uses this
 #      repository's system, and starts the release with -mode interactive
-#      (faster boots: modules load when first used);
+#      (faster boots: modules load when first used); examples.exs can add
+#      dependencies (`extra_deps`) and target config (`target_config`);
 #   2. runs `mix firmware`;
 #   3. boots it with `mix nerves.unkernel.check` until the shell starts;
 #   4. packs it with `mix nerves.unkernel.pack` into OUT_DIR/firmware/.
@@ -46,7 +47,7 @@ cmd! = fn cmd, args, opts ->
   end
 end
 
-patch_project = fn dir ->
+patch_project = fn dir, example ->
   mix_exs = Path.join(dir, "mix.exs")
   src = File.read!(mix_exs)
 
@@ -62,7 +63,18 @@ patch_project = fn dir ->
     raise "#{mix_exs}: could not add the :unkernel target"
   end
 
+  # Extra dependencies, for example nerves_unkernel for virtual hardware.
+  src =
+    Enum.reduce(Map.get(example, :extra_deps, []), src, fn dep, acc ->
+      dep = String.replace(dep, "@REPO@", repo)
+      String.replace(acc, ~r/\{:nerves_system_unkernel,/, dep <> ",\n      {:nerves_system_unkernel,", global: false)
+    end)
+
   File.write!(mix_exs, src)
+
+  if config = example[:target_config] do
+    File.write!(Path.join(dir, "config/target.exs"), "\n" <> config, [:append])
+  end
 
   vm_args = Path.join(dir, "rel/vm.args.eex")
 
@@ -80,7 +92,7 @@ built =
     dir = Path.join(work, example.name)
     File.rm_rf!(dir)
     File.cp_r!(Path.join(examples_dir, example.name), dir)
-    patch_project.(dir)
+    patch_project.(dir, example)
 
     cmd!.("mix", ["deps.get"], cd: dir)
     cmd!.("mix", ["firmware"], cd: dir)

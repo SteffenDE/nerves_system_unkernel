@@ -13,6 +13,8 @@ config BR2_PACKAGE_UNKERNEL
 	    images/unkernel.wasm  the stripped kernel module
 	    images/unkernel.img   the same, gzipped, behind a 32-byte
 	                          header; fwup writes it to a kernel slot
+	    /usr/bin/kwbox        unkernel's guest agent and tools, from
+	                          the bundle's base initramfs
 
 	  https://github.com/pithings/unkernel
 

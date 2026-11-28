@@ -101,6 +101,34 @@ The host loader (`priv/host/nerves-loader.mjs`) runs before the kernel:
    to the kernel in the unkernel npm package.
 4. Boot with `console=hvc0` plus `<slot>.kernel_args`, no initramfs.
 
+### Guest agent
+
+`package/unkernel` also installs unkernel's guest tool `/usr/bin/kwbox`. It is
+extracted from the same release bundle as the kernel, so the two always
+match. erlinit starts `kwbox tty serve` next to Erlang through
+`/usr/lib/unkernel/with-agent`, which wraps nbtty (`--alternate-exec`).
+erlinit's `--pre-run-exec` does not work for this: the agent did not keep
+running when started from it.
+
+The agent lets the host use the SDK's guest API, all over vsock:
+
+- `vm.exec()` and `vm.spawn()`: run programs and shells in the device.
+- `vm.connect()` and `vm.fetch()`: reach TCP servers on the device's
+  loopback, such as a Phoenix app.
+- Byte streams on other vsock ports, which `nerves_unkernel` uses (below).
+
+### Screen and virtual hardware
+
+The browser page (`priv/host/web/index.html`) gives the device a
+640x480 framebuffer (`/dev/fb0`). The screen panel appears while a program
+has the framebuffer open. Keys pressed on the focused screen and the pointer
+go to the device through evdev (`/dev/input/event*`: keyboard, mouse and an
+absolute tablet).
+
+[`nerves_unkernel`](nerves_unkernel/README.md) is a library for apps on this
+system. It provides virtual GPIO as a `Circuits.GPIO` backend. The page shows
+an LED for each output line and a push button for each input line.
+
 ## Using it
 
 Add the system to an app like any other Nerves system:
@@ -171,7 +199,8 @@ writes in IndexedDB.
 2. Run the loader test (`priv/host/test-loader.mjs`).
 3. Boot the image twice with `mix nerves.unkernel.check`. The second boot
    must report `boots=2`.
-4. Build the example gallery. On pushes to `main`, deploy it to GitHub Pages.
+4. Run the `nerves_unkernel` tests on the host.
+5. Build the example gallery. On pushes to `main`, deploy it to GitHub Pages.
 
 Tags (`v*`) create a draft GitHub release with the system archive, which
 `artifact_sites` in `mix.exs` downloads from.
@@ -203,5 +232,12 @@ GitHub Actions workflow has not run yet.
   nerves_heart runs without one and logs that.
 - Networking. unkernel's SDK has user-mode NAT on Node (`run --net`) and Wisp
   in browsers. Neither is wired into the browser page yet.
+- Showing a device's web UI (hello_live_view) on the page through
+  `vm.fetch()`.
+- More virtual hardware: I2C and SPI devices, LEDs through
+  `/sys/class/leds` (blinky uses those), and a display stack for Scenic
+  (hello_scenic needs cairo in the system).
+- CI tests for the page itself (the GPIO board and the screen). They were
+  tested by hand in headless Chrome.
 - The SMP kernel (`unkernel-smp.wasm`). Two CPUs did not shorten boot to IEx
   in a Node test.

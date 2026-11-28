@@ -1,8 +1,8 @@
 #!/bin/sh
 # mkfs.erofs with zstd support, from Debian trixie's erofs-utils, in Docker.
 # Ubuntu 24.04's erofs-utils (1.7) has no zstd compressor.
-# Paths in the arguments must be under $GITHUB_WORKSPACE or $HOME, which are
-# mounted at the same paths.
+# Paths in the arguments must be under $HOME, $GITHUB_WORKSPACE, $RUNNER_TEMP
+# or /tmp, which are mounted at the same paths.
 set -e
 image=nerves-unkernel/erofs-utils:trixie
 if ! docker image inspect "$image" >/dev/null 2>&1; then
@@ -10,5 +10,7 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
 		docker build -q -t "$image" - >/dev/null
 fi
 exec docker run --rm -u "$(id -u):$(id -g)" \
-	-v "$HOME:$HOME" ${GITHUB_WORKSPACE:+-v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE"} \
+	-v "$HOME:$HOME" -v /tmp:/tmp \
+	${GITHUB_WORKSPACE:+-v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE"} \
+	${RUNNER_TEMP:+-v "$RUNNER_TEMP:$RUNNER_TEMP"} \
 	-w "$PWD" "$image" mkfs.erofs "$@"
