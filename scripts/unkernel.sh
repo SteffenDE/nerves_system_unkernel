@@ -18,8 +18,9 @@
 # unkernel-patches/, this script and the Dockerfile: `<commit>-<hash>`.
 # `build` writes to OUT:
 #
-#   unkernel-<key>.wasm      the UP kernel bundle (kernel, base initramfs with
-#                            kwbox, command line); package/unkernel strips it
+#   unkernel-<key>.wasm      the kernel bundle (UP kernel, the patch to the SMP
+#                            kernel, base initramfs with kwbox, command line);
+#                            package/unkernel strips it
 #   unkernel-sdk-<key>.tgz   the JavaScript SDK built from the same commit
 #                            (npm pack), version 0.2.0-nerves.<key>
 #
@@ -111,9 +112,13 @@ cmd_build() {
 	ln -s "$work/vendor" "$src/vendor"
 
 	cd "$src"
-	# Baseline CPU, as unkernel's release workflow does (no host-specific code).
+	# Baseline CPU, as unkernel's release workflow does (no host-specific
+	# code), once plain for the UP kernel and once with atomics for the SMP one.
 	zig build -Dkwemu-jit=true -Dcpu=baseline
-	export KWEMU="$src/zig-out/lib/libkwemu.a" KW_SMP=0 KW_EXTRA_CONFIG="$patches/nerves.config"
+	zig build -Dkwemu-jit=true -Dkwemu-atomics=true -Dcpu=baseline --prefix "$src/zig-out-smp"
+	# KW_SMP=1: the bundle must carry the patch from the UP to the SMP kernel.
+	export KWEMU="$src/zig-out/lib/libkwemu.a" KWEMU_SMP="$src/zig-out-smp/lib/libkwemu.a" \
+		KW_SMP=1 KW_EXTRA_CONFIG="$patches/nerves.config"
 	# unkernel's build.sh never re-applies the kernel patch series to an
 	# existing tree, so drop the tree and the kernel outputs when the series,
 	# the kernel base or our config changed. The toolchain stays: wasm-ld is
@@ -126,6 +131,7 @@ cmd_build() {
 		echo "$stamp" > vendor/.nerves-tree
 	fi
 	kernel/build.sh kernel
+	kernel/build.sh smp
 	kernel/build.sh base
 	cp vendor/build/bundle/unkernel.wasm "$out/unkernel-$k.wasm"
 

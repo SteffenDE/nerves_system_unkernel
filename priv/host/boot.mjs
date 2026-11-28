@@ -16,11 +16,12 @@
 //                                                console matches REGEX, 1 on --fail REGEX,
 //                                                timeout or an early exit
 //
-// run options:   --mem MiB (512)  --snapshot  --net  --append ARGS  --sdk-kernel
+// run options:   --mem MiB (512)  --cpus N (1)  --snapshot  --net  --append ARGS
+//                --sdk-kernel  --kernel FILE (a kernel bundle instead of the image's)
 // check options: the run options, --fail REGEX, --timeout SECONDS (300), --quiet
-// snapshot options: --mem MiB (512), --settle SECONDS (4), --timeout SECONDS (300)
+// snapshot options: --mem MiB (512), --cpus N (1), --settle SECONDS (4), --timeout SECONDS (300)
 // serve options: --host ADDR (127.0.0.1)  --port N (8080)  --log
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,10 +33,10 @@ import { serve } from "./serve.mjs";
 const usage = `usage:
   nerves-unkernel image app.fw -o app.img
   nerves-unkernel pack app.fw|app.img -o NAME
-  nerves-unkernel run app.img|app.fw [--mem MiB] [--snapshot] [--net] [--append ARGS] [--sdk-kernel]
+  nerves-unkernel run app.img|app.fw [--mem MiB] [--cpus N] [--snapshot] [--net] [--append ARGS] [--sdk-kernel | --kernel FILE]
   nerves-unkernel serve app.img|app.fw [--host ADDR] [--port N] [--log]
   nerves-unkernel check app.img|app.fw --expect REGEX [--fail REGEX] [--timeout S] [--quiet] [run options]
-  nerves-unkernel snapshot app.img --expect REGEX -o NAME.snap.gz [--mem MiB] [--settle S] [--timeout S]`;
+  nerves-unkernel snapshot app.img --expect REGEX -o NAME.snap.gz [--mem MiB] [--cpus N] [--settle S] [--timeout S]`;
 
 function parse(argv) {
   const opts = { _: [] };
@@ -46,6 +47,33 @@ function parse(argv) {
     else opts[a === "-o" ? "out" : a.slice(2)] = argv[++i];
   }
   return opts;
+}
+
+// --cpus N: CPUs for the SMP kernel. Each runs in a thread of its own; the
+// kernel bundle carries the patch from its UP kernel to the SMP one, which
+// the SDK applies when more than one CPU is asked for.
+function cpus(opts) {
+  const n = Number(opts.cpus ?? 1);
+  if (!Number.isInteger(n) || n < 1) throw new Error(`--cpus: not a CPU count: ${opts.cpus}`);
+  return n;
+}
+
+// The kernel: --kernel FILE, else the image's (undefined: the SDK's).
+function kernelFor(opts, boot) {
+  if (opts.kernel) return new Uint8Array(readFileSync(opts.kernel));
+  return opts["sdk-kernel"] ? undefined : boot.kernel;
+}
+
+function kernelSource(opts, kernel) {
+  if (opts.kernel) return opts.kernel;
+  return kernel ? "the image" : "the unkernel SDK";
+}
+
+// The SDK logs when it cannot give the CPUs asked for; say what it gave.
+function reportCpus(vm, opts) {
+  const want = cpus(opts);
+  const got = vm.stats?.().cpus ?? 1;
+  if (want > 1) process.stderr.write(`[nerves-unkernel] ${got} of ${want} CPUs\n`);
 }
 
 // A .fw input becomes a temporary disk image.
@@ -60,8 +88,8 @@ async function boot(opts) {
   const image = diskImage(opts._[0]);
   const disk = await openDisk(image, { snapshot: !!opts.snapshot });
   const boot = await nervesBoot(disk, { extra: opts.append ?? "", log: (m) => process.stderr.write(`[nerves-unkernel] ${m}\n`) });
-  const kernel = opts["sdk-kernel"] ? undefined : boot.kernel;
-  process.stderr.write(`[nerves-unkernel] slot ${boot.slot}, kernel from ${kernel ? "the image" : "the unkernel SDK"}: ${boot.cmdline}\n`);
+  const kernel = kernelFor(opts, boot);
+  process.stderr.write(`[nerves-unkernel] slot ${boot.slot}, kernel from ${kernelSource(opts, kernel)}: ${boot.cmdline}\n`);
 
   const vm = await createKernel({
     ...(kernel ? { kernel } : {}),
@@ -69,8 +97,10 @@ async function boot(opts) {
     cmdline: boot.cmdline,
     disks: [disk],
     memoryMiB: Number(opts.mem ?? 512),
+    cpus: cpus(opts),
     ...(opts.net ? { net: directBackend() } : {}),
   });
+  reportCpus(vm, opts);
   return vm;
 }
 
@@ -149,15 +179,18 @@ async function snapshot(opts) {
   const timeoutMs = Number(opts.timeout ?? 300) * 1000;
   const disk = await openDisk(image);
   const boot = await nervesBoot(disk);
+  const kernel = kernelFor(opts, boot);
   const started = Date.now();
   const vm = await createKernel({
-    ...(boot.kernel ? { kernel: boot.kernel } : {}),
+    ...(kernel ? { kernel } : {}),
     initrd: null,
     cmdline: boot.cmdline,
     disks: [disk],
     memoryMiB: Number(opts.mem ?? 512),
+    cpus: cpus(opts),
     display: PAGE_DISPLAY,
   });
+  reportCpus(vm, opts);
   let text = "";
   const decoder = new TextDecoder();
   vm.onOutput((bytes) => { text = (text + decoder.decode(bytes, { stream: true })).slice(-65536); });
