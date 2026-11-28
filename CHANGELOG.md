@@ -1,6 +1,18 @@
 # Changelog
 
-## v0.1.0-dev
+## v0.1.0
 
-Initial prototype: a Nerves system that boots on unkernel (Linux compiled to
-WebAssembly) in browsers and Node.
+First release. A Nerves system for unkernel: Linux 7.3 compiled to
+WebAssembly, with an aarch64 CPU emulator that runs the Nerves user space.
+Firmware boots in browsers with JSPI and in Node 24.
+
+- Buildroot system without a kernel build. The pinned unkernel release
+  kernel (v0.2.0-261127-3b71fa5) ships in the firmware, in A/B kernel slots.
+- erofs (zstd) root file systems by default (Nerves 2.0 `rootfs_type`).
+- Host boot loader with A/B slot selection and boot counting.
+- unkernel's guest agent (`kwbox tty serve`) for the SDK's exec, spawn,
+  connect and fetch.
+- `mix nerves.unkernel.run`, `check`, `image`, `pack` and `serve`.
+- `nerves_unkernel` library with virtual GPIO (Circuits.GPIO backend).
+- Boot page with a screen (`/dev/fb0`, keyboard and pointer) and a GPIO
+  board; example gallery on GitHub Pages.

@@ -5,9 +5,9 @@ built with it boots on [unkernel](https://github.com/pithings/unkernel): Linux
 compiled to WebAssembly, with an aarch64 CPU emulator (kwemu) that runs the
 Nerves user space unmodified.
 
-**Status: prototype.** The system builds and boots in Node (see
-[Verification](#verification)). Browser boots have been tested with an
-earlier prototype image, not yet with this system's artifact.
+**Status: prototype (v0.1.0).** The system builds and boots in Node and in
+browsers; see [Verification](#verification) and the
+[example gallery](https://steffende.github.io/nerves_system_unkernel/).
 
 ## How it works
 
@@ -131,11 +131,18 @@ an LED for each output line and a push button for each input line.
 
 ## Using it
 
-Add the system to an app like any other Nerves system:
+Add the system to an app like any other Nerves system. It is not on Hex
+yet; use the GitHub repository at a release tag. `mix firmware` downloads
+the prebuilt system from the release with that tag.
 
 ```elixir
-{:nerves_system_unkernel, path: "../nerves_system_unkernel", runtime: false, targets: :unkernel, nerves: [compile: true]}
+{:nerves_system_unkernel,
+ github: "SteffenDE/nerves_system_unkernel", tag: "v0.1.0", runtime: false, targets: :unkernel}
 ```
+
+Add `:unkernel` to the app's targets (`@all_targets` in the nerves_examples
+projects). Building the firmware needs Nerves 2.0, fwup and `mkfs.erofs`
+with zstd support (see [Root file system](#root-file-system)).
 
 ```sh
 MIX_TARGET=unkernel mix firmware
