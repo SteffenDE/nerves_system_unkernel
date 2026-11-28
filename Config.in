@@ -1,1 +1,2 @@
 source "$NERVES_DEFCONFIG_DIR/package/unkernel/Config.in"
+source "$NERVES_DEFCONFIG_DIR/package/unkernel-hw/Config.in"

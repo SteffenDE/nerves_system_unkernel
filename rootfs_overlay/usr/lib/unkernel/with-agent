@@ -1,5 +1,7 @@
 #!/bin/sh
-# erlinit --alternate-exec wrapper: start unkernel's guest agent
-# (kwbox tty serve) in the background, then run the rest of the command.
+# erlinit --alternate-exec wrapper: start unkernel's guest agent (kwbox tty
+# serve) and the virtual hardware (unkernel-hw: GPIO lines and LEDs) in the
+# background, then run the rest of the command.
 [ -x /usr/bin/kwbox ] && /usr/bin/kwbox tty serve </dev/null >/dev/null 2>&1 &
+[ -x /usr/bin/unkernel-hw ] && /usr/bin/unkernel-hw </dev/null
 exec "$@"

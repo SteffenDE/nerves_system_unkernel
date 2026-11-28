@@ -39,8 +39,7 @@ SPDX-License-Identifier = "CC0-1.0"
 path = [
  "priv/host/**",
  "lib/**",
- "example-gallery/**",
- "nerves_unkernel/**"
+ "example-gallery/**"
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "None"

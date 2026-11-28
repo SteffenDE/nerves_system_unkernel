@@ -11,7 +11,8 @@
 #   1. copies the project and adds an :unkernel target that uses this
 #      repository's system, and starts the release with -mode interactive
 #      (faster boots: modules load when first used); examples.exs can add
-#      dependencies (`extra_deps`) and target config (`target_config`);
+#      dependencies (`extra_deps`), target config (`target_config`) and
+#      files (`extra_files`);
 #   2. runs `mix firmware`;
 #   3. boots it with `mix nerves.unkernel.check` until the shell starts;
 #   4. packs it with `mix nerves.unkernel.pack` into OUT_DIR/firmware/.
@@ -71,6 +72,11 @@ patch_project = fn dir, example ->
     end)
 
   File.write!(mix_exs, src)
+
+  for {path, content} <- Map.get(example, :extra_files, %{}) do
+    File.mkdir_p!(Path.dirname(Path.join(dir, path)))
+    File.write!(Path.join(dir, path), content)
+  end
 
   if config = example[:target_config] do
     File.write!(Path.join(dir, "config/target.exs"), "\n" <> config, [:append])

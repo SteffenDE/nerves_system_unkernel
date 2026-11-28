@@ -7,6 +7,14 @@
   software watchdog (`/dev/watchdog0` for nerves_heart), the LED class with
   `/dev/uleds`, and gpiolib with gpio-sim. The host tools use the SDK built
   from the same commit.
+- Virtual board through the kernel's own drivers (`unkernel-hw`): a gpio-sim
+  chip with lines GPIO0..GPIO27 for circuits_gpio's standard backend, and
+  LEDs ACT and PWR in /sys/class/leds. The boot page shows them and drives
+  inputs. Kernel patch: IRQ descriptors for software interrupt domains, so
+  edge events on gpio-sim lines work.
+- Removed the `nerves_unkernel` library; its custom GPIO backend is no
+  longer needed.
+- Gallery: hello_gpio runs unmodified; blinky added.
 
 ## v0.1.0
 

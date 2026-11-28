@@ -446,6 +446,34 @@ code {
   box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
+.led-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 2px 0 8px;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.led-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.led.green.on {
+  background: var(--ok);
+  border-color: var(--ok);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ok) 70%, transparent);
+}
+
+.led.red.on {
+  background: #e5534b;
+  border-color: #e5534b;
+  box-shadow: 0 0 10px color-mix(in srgb, #e5534b 70%, transparent);
+}
+
 .gpio-row .button {
   min-width: 64px;
   justify-content: center;

@@ -6,10 +6,11 @@
 #
 #   extra_deps   dependencies to add ("@REPO@" is this repository)
 #   target_config  appended to the example's config/target.exs
+#   extra_files  files to add, relative to the project
 #
-# hello_gpio uses nerves_unkernel's virtual GPIO, shown on the boot page.
-# Examples that need other hardware (blinky's LEDs, hello_wifi, hello_scenic's
-# display stack) are left out for now.
+# hello_gpio and blinky use the system's virtual board (unkernel-hw): a
+# gpio-sim chip and LEDs, shown on the boot page. Examples that need other
+# hardware (hello_wifi, hello_scenic's display stack) are left out for now.
 [
   %{
     name: "minimal",
@@ -44,9 +45,22 @@
     title: "Hello GPIO",
     language: "Elixir",
     description:
-      "circuits_gpio on virtual GPIO: GPIO17 blinks an LED on the page, the GPIO27 button triggers interrupts.",
+      "circuits_gpio, unchanged: GPIO17 blinks on the page's board, the GPIO27 button triggers interrupts.",
+    ready: "Interactive Elixir"
+  },
+  %{
+    name: "blinky",
+    title: "Blinky",
+    language: "Elixir",
+    description: "Delux blinks the board's ACT LED through /sys/class/leds, like on a Raspberry Pi.",
     ready: "Interactive Elixir",
-    extra_deps: [~s({:nerves_unkernel, path: "@REPO@/nerves_unkernel", targets: :unkernel})],
-    target_config: "config :circuits_gpio, default_backend: NervesUnkernel.GPIO.Backend\n"
+    extra_files: %{
+      "config/unkernel.exs" => """
+      import Config
+
+      # nerves_system_unkernel's board has LEDs ACT (green) and PWR (red), like a Raspberry Pi.
+      config :blinky, indicators: %{default: %{green: "ACT"}}
+      """
+    }
   }
 ]

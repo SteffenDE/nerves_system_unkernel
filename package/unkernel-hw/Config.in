@@ -1,0 +1,11 @@
+config BR2_PACKAGE_UNKERNEL_HW
+	bool "unkernel-hw"
+	help
+	  Virtual GPIO lines and LEDs for Nerves on unkernel. At boot it
+	  creates a gpio-sim chip with lines GPIO0..GPIO27 and user-space
+	  LEDs ACT and PWR (/dev/uleds), and shows them on the host page
+	  over vsock (port 7101). Programs use them through the kernel's
+	  GPIO character device and /sys/class/leds, unchanged.
+
+	  Needs a kernel with gpio-sim, configfs and uleds
+	  (unkernel-patches/nerves.config).

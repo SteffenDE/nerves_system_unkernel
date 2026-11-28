@@ -33,9 +33,11 @@
         <p class="hint"><code>/dev/fb0</code>. Click the screen to send keys and the pointer to the device.</p>
       </section>
       <section class="side-section" id="gpio-panel" hidden>
-        <h2 class="side-title">GPIO</h2>
+        <h2 class="side-title">Board</h2>
+        <div class="led-row" id="leds"></div>
         <div id="gpio"></div>
-        <p class="hint">Virtual GPIO from nerves_unkernel. Hold a button to drive its input.</p>
+        <p class="hint">LEDs from <code>/sys/class/leds</code> and the GPIO lines programs have open
+          (<code>/dev/gpiochip0</code>, GPIO0 to GPIO27). Hold a button to drive an input.</p>
       </section>
     </aside>
   </div>
@@ -223,12 +225,16 @@ function setupScreenInput(vm) {
   canvas.addEventListener("pointerup", (e) => { point(e); vm.evdev.tabletButton(BTN_LEFT, false); });
 }
 
-// --- GPIO: nerves_unkernel's virtual lines over vsock port 7100 ----------
+// --- Board: unkernel-hw's LEDs and GPIO lines over vsock port 7101 -------
+// unkernel-hw (package/unkernel-hw) creates a gpio-sim chip and uleds LEDs
+// in the device and reports them: {"type":"state"|"line"|"led", ...}.
 function setupGpio(vm) {
   const lines = new Map();
+  const leds = new Map();
   let writer = null;
   const send = (msg) => writer?.write(JSON.stringify(msg) + "\n").catch(() => {});
   const board = document.getElementById("gpio");
+  const ledRow = document.getElementById("leds");
   const pressed = new Set();
   const releaseAll = () => {
     for (const line of pressed) window.gpio.release(line);
@@ -238,9 +244,25 @@ function setupGpio(vm) {
   document.addEventListener("pointerup", releaseAll);
   document.addEventListener("pointercancel", releaseAll);
   window.addEventListener("blur", releaseAll);
-  window.gpio = { lines, press: (line) => send({ type: "gpio", op: "press", line }), release: (line) => send({ type: "gpio", op: "release", line }) };
+  window.gpio = {
+    lines,
+    leds,
+    press: (line) => send({ type: "gpio", op: "press", line }),
+    release: (line) => send({ type: "gpio", op: "release", line }),
+  };
+  const ledColor = { ACT: "green", PWR: "red" };
 
   const render = () => {
+    ledRow.replaceChildren();
+    for (const l of leds.values()) {
+      const item = Object.assign(document.createElement("span"), { className: "led-item" });
+      item.dataset.led = l.name;
+      const dot = Object.assign(document.createElement("span"), {
+        className: `led ${ledColor[l.name] ?? ""}${l.brightness > 0 ? " on" : ""}`,
+      });
+      item.append(dot, l.name);
+      ledRow.append(item);
+    }
     board.replaceChildren();
     for (const l of [...lines.values()].sort((a, b) => a.line - b.line)) {
       const row = document.createElement("div");
@@ -250,12 +272,12 @@ function setupGpio(vm) {
       const led = Object.assign(document.createElement("span"), { className: "led" + (l.value ? " on" : "") });
       const meta = Object.assign(document.createElement("span"), {
         className: "meta",
-        textContent: `${l.direction}${l.pull && l.pull !== "not_set" ? ", " + l.pull : ""} = ${l.value}`,
+        textContent: `${l.direction}${l.bias && l.bias !== "none" ? ", " + l.bias : ""} = ${l.value}`,
       });
       row.append(name, led, meta);
       if (l.direction === "input") {
         // Rows are rebuilt on every change, so the pressed state lives in
-        // `pressed`, and releases come from the document-wide listener below.
+        // `pressed`, and releases come from the document-wide listener above.
         const button = Object.assign(document.createElement("button"), {
           textContent: "Press",
           className: "button" + (pressed.has(l.line) ? " down" : ""),
@@ -271,30 +293,34 @@ function setupGpio(vm) {
       }
       board.append(row);
     }
-    document.getElementById("gpio-panel").hidden = lines.size === 0;
+    document.getElementById("gpio-panel").hidden = leds.size === 0 && lines.size === 0;
     showDevices();
   };
 
   const handle = (msg) => {
-    if (msg.type !== "gpio") return;
-    if (msg.op === "state") {
+    if (msg.type === "state") {
       lines.clear();
+      leds.clear();
       for (const l of msg.lines) lines.set(l.line, l);
-    } else if (msg.op === "line") {
-      if (msg.line.direction) lines.set(msg.line.line, msg.line);
+      for (const l of msg.leds) leds.set(l.name, l);
+    } else if (msg.type === "line") {
+      if (msg.line.used) lines.set(msg.line.line, msg.line);
       else lines.delete(msg.line.line);
+    } else if (msg.type === "led") {
+      leds.set(msg.led.name, msg.led);
+    } else {
+      return;
     }
     render();
   };
 
-  const listener = vm.vsock.listen(7100);
+  const listener = vm.vsock.listen(7101);
   (async () => {
     for (;;) {
       const conn = await listener.accept();
       if (!conn) return;
       writer?.releaseLock?.();
       writer = conn.writable.getWriter();
-      await writer.write('{"type":"hello"}\n');
       let buffer = "";
       const reader = conn.readable.pipeThrough(new TextDecoderStream()).getReader();
       try {
@@ -311,6 +337,7 @@ function setupGpio(vm) {
         }
       } catch {}
       lines.clear();
+      leds.clear();
       render();
     }
   })();

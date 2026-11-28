@@ -49,24 +49,26 @@ jobs:
             echo "published=true" >> "$GITHUB_OUTPUT"
             echo "Release unkernel-$key exists; nothing to build."
           fi
-      - name: Restore the unkernel toolchain and downloads
+      - name: Restore the unkernel toolchain (wasm-ld) and downloads
         if: steps.key.outputs.published != 'true'
         uses: actions/cache/restore@v6
         with:
           path: |
             .unkernel-work/vendor/toolchain
+            .unkernel-work/vendor/build/lld22/bin
             .unkernel-work/vendor/downloads
           key: unkernel-toolchain-${{ hashFiles('unkernel-patches/**', 'scripts/unkernel.Dockerfile') }}-${{ steps.key.outputs.key }}
           restore-keys: unkernel-toolchain-
       - name: Build
         if: steps.key.outputs.published != 'true'
         run: scripts/unkernel.sh docker-build out
-      - name: Save the unkernel toolchain and downloads
+      - name: Save the unkernel toolchain (wasm-ld) and downloads
         if: steps.key.outputs.published != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
             .unkernel-work/vendor/toolchain
+            .unkernel-work/vendor/build/lld22/bin
             .unkernel-work/vendor/downloads
           key: unkernel-toolchain-${{ hashFiles('unkernel-patches/**', 'scripts/unkernel.Dockerfile') }}-${{ steps.key.outputs.key }}
       - name: Upload the build
@@ -141,13 +143,6 @@ jobs:
           mix deps.get
           mix firmware
           mix nerves.unkernel.image -o "$RUNNER_TEMP/smoke.img"
-      - name: nerves_unkernel tests
-        working-directory: nerves_unkernel
-        env:
-          MIX_TARGET: host
-        run: |
-          mix deps.get
-          mix test
       - name: Loader test
         working-directory: priv/host
         run: |

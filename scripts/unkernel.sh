@@ -115,12 +115,14 @@ cmd_build() {
 	zig build -Dkwemu-jit=true -Dcpu=baseline
 	export KWEMU="$src/zig-out/lib/libkwemu.a" KW_SMP=0 KW_EXTRA_CONFIG="$patches/nerves.config"
 	# unkernel's build.sh never re-applies the kernel patch series to an
-	# existing tree, so drop the tree and the build outputs when the series,
-	# the kernel base or our config changed. The toolchain (wasm-ld) stays.
+	# existing tree, so drop the tree and the kernel outputs when the series,
+	# the kernel base or our config changed. The toolchain stays: wasm-ld is
+	# vendor/build/lld22/bin/lld (linked from vendor/toolchain/bin).
 	local stamp
 	stamp="$(cat kernel/build.sh kernel/patches/linux/*.patch "$KW_EXTRA_CONFIG" | sha256sum | cut -c1-16)"
 	if [ "$(cat vendor/.nerves-tree 2>/dev/null)" != "$stamp" ]; then
-		rm -rf vendor/src/linux-wasm-kernel vendor/build
+		rm -rf vendor/src/linux-wasm-kernel vendor/build/kernel vendor/build/kernel-smp \
+			vendor/build/initramfs vendor/build/bundle
 		echo "$stamp" > vendor/.nerves-tree
 	fi
 	kernel/build.sh kernel

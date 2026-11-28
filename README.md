@@ -143,7 +143,7 @@ The agent lets the host use the SDK's guest API, all over vsock:
 - `vm.exec()` and `vm.spawn()`: run programs and shells in the device.
 - `vm.connect()` and `vm.fetch()`: reach TCP servers on the device's
   loopback, such as a Phoenix app.
-- Byte streams on other vsock ports, which `nerves_unkernel` uses (below).
+- Byte streams on other vsock ports, which `unkernel-hw` uses (below).
 
 ### Screen and virtual hardware
 
@@ -153,9 +153,23 @@ has the framebuffer open. Keys pressed on the focused screen and the pointer
 go to the device through evdev (`/dev/input/event*`: keyboard, mouse and an
 absolute tablet).
 
-[`nerves_unkernel`](nerves_unkernel/README.md) is a library for apps on this
-system. It provides virtual GPIO as a `Circuits.GPIO` backend. The page shows
-an LED for each output line and a push button for each input line.
+`unkernel-hw` (`package/unkernel-hw`, started next to the agent) gives the
+device a virtual board, built from the kernel's own drivers:
+
+- a gpio-sim chip, `/dev/gpiochip0`, with lines named `GPIO0` to `GPIO27`.
+  circuits_gpio's standard backend uses it unchanged:
+  `Circuits.GPIO.open(17, :output)` and `Circuits.GPIO.open("GPIO27", :input)`
+  work as on a Raspberry Pi;
+- LEDs `ACT` (green) and `PWR` (red) in `/sys/class/leds`, created through
+  `/dev/uleds`, for Delux and other LED class users.
+
+The page's Board panel shows the LEDs and every GPIO line a program has
+open, with its direction, bias and value. Holding the button of an input line
+drives it to its active level (low on a line with a pull-up), and the kernel
+delivers edge events, so `set_interrupts/2` and `subscribe/2` work.
+`unkernel-hw` talks to the page over vsock port 7101, one JSON object per
+line; the protocol is described at the top of
+`package/unkernel-hw/src/unkernel-hw.c`.
 
 ## Using it
 
@@ -238,8 +252,7 @@ writes in IndexedDB.
 2. Run the loader test (`priv/host/test-loader.mjs`).
 3. Boot the image twice with `mix nerves.unkernel.check`. The second boot
    must report `boots=2`.
-4. Run the `nerves_unkernel` tests on the host.
-5. Build the example gallery. On pushes to `main`, deploy it to GitHub Pages.
+4. Build the example gallery. On pushes to `main`, deploy it to GitHub Pages.
 
 Tags (`v*`) create a draft GitHub release with the system archive, which
 `artifact_sites` in `mix.exs` downloads from.
@@ -273,9 +286,8 @@ GitHub Actions workflow has not run yet.
   in browsers. Neither is wired into the browser page yet.
 - Showing a device's web UI (hello_live_view) on the page through
   `vm.fetch()`.
-- More virtual hardware: I2C and SPI devices, LEDs through
-  `/sys/class/leds` (blinky uses those), and a display stack for Scenic
-  (hello_scenic needs cairo in the system).
+- More virtual hardware: I2C and SPI devices, and a display stack for Scenic
+  or emerge (hello_scenic needs cairo in the system).
 - CI tests for the page itself (the GPIO board and the screen). They were
   tested by hand in headless Chrome.
 - The SMP kernel (`unkernel-smp.wasm`). Two CPUs did not shorten boot to IEx
