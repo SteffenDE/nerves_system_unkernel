@@ -1,0 +1,48 @@
+From 4e6e4621ce06d731a11bdc870dc68750d1515fc0 Mon Sep 17 00:00:00 2001
+From: nerves_system_unkernel <nerves@invalid>
+Date: Sat, 28 Nov 2026 16:31:29 +0000
+Subject: [PATCH] js: keep the guest's Set-Cookie headers on fetchOver()
+ responses
+
+Browsers drop Set-Cookie from a Response that script constructs, so an
+embedder that relays guest HTTP (a preview with its own cookie jar) never
+sees the guest's cookies. fetchOver() now puts the raw values on the
+Response as a non-enumerable `setCookie` array.
+---
+ js/core/http.ts | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/js/core/http.ts b/js/core/http.ts
+index 80543ab..c16c541 100644
+--- a/js/core/http.ts
++++ b/js/core/http.ts
+@@ -331,7 +331,7 @@ export async function fetchOver(connect: GuestConnect, input: string | URL | Req
+ 
+ 	if (body.kind === "none") {
+ 		finish();
+-		return new Response(null, { status: res.status, statusText: res.statusText, headers });
++		return withSetCookie(new Response(null, { status: res.status, statusText: res.statusText, headers }), res.headers);
+ 	}
+ 
+ 	let left = body.kind === "length" ? body.length : 0;
+@@ -412,5 +412,16 @@ export async function fetchOver(connect: GuestConnect, input: string | URL | Req
+ 		},
+ 	}, { highWaterMark: 0 });
+ 
+-	return new Response(stream, { status: res.status, statusText: res.statusText, headers });
++	return withSetCookie(new Response(stream, { status: res.status, statusText: res.statusText, headers }), res.headers);
++}
++
++/**
++ * Browsers drop Set-Cookie from a Response that script constructs, so the
++ * guest's cookies would be lost. Keep them on the Response as `setCookie`:
++ * one string per Set-Cookie header, as the guest sent them.
++ */
++function withSetCookie(r: Response, headers: Array<[string, string]>): Response {
++	const values = headers.filter(([n]) => n === "set-cookie").map(([, v]) => v);
++	Object.defineProperty(r, "setCookie", { value: values, enumerable: false });
++	return r;
+ }
+-- 
+2.53.0
+

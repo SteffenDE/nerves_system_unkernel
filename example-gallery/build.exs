@@ -140,6 +140,9 @@ File.cp!(Path.join(host, "web/styles.css"), Path.join(out_dir, "styles.css"))
 File.cp!(Path.join(host, "nerves-loader.mjs"), Path.join(out_dir, "nerves-loader.mjs"))
 File.cp!(Path.join(host, "extents.mjs"), Path.join(out_dir, "extents.mjs"))
 File.cp!(Path.join(host, "snapshots.mjs"), Path.join(out_dir, "snapshots.mjs"))
+File.cp!(Path.join(host, "preview.mjs"), Path.join(out_dir, "preview.mjs"))
+File.cp!(Path.join(host, "web/vm-sw.js"), Path.join(out_dir, "vm-sw.js"))
+File.cp!(Path.join(host, "web/vm-ws.js"), Path.join(out_dir, "vm-ws.js"))
 File.cp!(Path.join(gallery, "site/index.html"), Path.join(out_dir, "index.html"))
 
 # Merge with examples built by earlier runs into the same OUT_DIR.

@@ -758,3 +758,69 @@ html.kb #devices-separator {
 .snapshot-empty {
   padding: 12px 0;
 }
+
+/* Web preview (index.html setupPreview) */
+
+.preview-pane {
+  flex: 1.2;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.preview-port {
+  flex: none;
+  width: auto;
+}
+
+.preview-path {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 12px;
+}
+
+.preview-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #fff;
+}
+
+.preview-empty {
+  margin: 0;
+  padding: 24px 16px;
+  color: var(--muted);
+}
+
+.top-bar .button .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+/* Phones and narrow windows: the preview covers the workspace. */
+@media (max-width: 800px) {
+  .workspace {
+    position: relative;
+  }
+
+  .preview-pane {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    border-left: 0;
+  }
+}

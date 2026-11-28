@@ -20,7 +20,7 @@ export function serve({ image, host = "127.0.0.1", port = 8080, log = false }) {
   const route = (path) => {
     if (path === "/") return join(here, "web/index.html");
     if (path === "/firmware.img") return image;
-    if (["/nerves-loader.mjs", "/extents.mjs", "/snapshots.mjs"].includes(path)) return join(here, path.slice(1));
+    if (["/nerves-loader.mjs", "/extents.mjs", "/snapshots.mjs", "/preview.mjs"].includes(path)) return join(here, path.slice(1));
     if (path.startsWith("/unkernel/")) return join(sdk, normalize(path.slice(10)));
     return join(here, "web", normalize(path));
   };

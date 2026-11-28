@@ -1,0 +1,29 @@
+From 9d8fddc1fcfd56c33964bf60b598718bd9ca6b3e Mon Sep 17 00:00:00 2001
+From: nerves_system_unkernel <nerves@invalid>
+Date: Sat, 28 Nov 2026 16:09:50 +0000
+Subject: [PATCH] js: export websocketOver from the SDK
+
+websocketOver() (js/core/ws.ts) opens a WebSocket to a server in the
+guest over any byte stream, such as vm.connect(). The page's guest preview
+uses it internally; embedders that relay a guest's WebSockets themselves
+(nerves_system_unkernel's preview) need it too. Export it with its types
+next to fetchOver().
+---
+ js/core/index.ts | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/js/core/index.ts b/js/core/index.ts
+index 9ce400a..c615c4f 100644
+--- a/js/core/index.ts
++++ b/js/core/index.ts
+@@ -41,6 +41,7 @@ export type { Vsock, VsockConnection, VsockDeviceOptions, VsockDeviceStats, Vsoc
+ export { PtyError, TTY_DETACH_TIMEOUT, TTY_FEATURE_CONNECT, TTY_FEATURE_DETACH, TTY_FEATURE_PIPES, TTY_FEATURE_USER, TTY_PORT, TTY_SIGNALS, TTY_VERSION, TtyFrameParser, attachPty, connectGuest, encodeTtyAttach, encodeTtyFrame, encodeTtyOpen, encodeTtyResize, execSubprocess, spawnPty, spawnSubprocess } from "./tty.ts";
+ export type { AttachOptions, ConnectOptions, ExecOptions, ExecResult, GuestSocket, PipeOptions, Pty, PtyEnd, PtyErrorCode, PtyOptions, PtySize, SpawnOptions, Subprocess, TtyFrame, TtySessionSnapshot } from "./tty.ts";
+ export { HTTP_MAX_HEADER_BYTES, fetchOver } from "./http.ts";
++export { WebSocketHandshakeError, sendableCloseCode, websocketOver, type GuestWebSocket, type WebSocketClose, type WebSocketOverOptions } from "./ws.ts";
+ export type { ByteDuplex, GuestConnect } from "./http.ts";
+ export { FS_DEFAULT_OWNER, FsError } from "./fs.ts";
+ export type { Fs, FsAttr, FsDirEntry, FsFile, FsFileType, FsOpenFlags, FsSetAttr, FsStatFs } from "./fs.ts";
+-- 
+2.53.0
+

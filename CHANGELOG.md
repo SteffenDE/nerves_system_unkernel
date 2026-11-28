@@ -22,6 +22,12 @@
   horizontal scrolling).
 - Boot page: an extra-keys bar for on-screen keyboards (Esc, Tab, Ctrl,
   ^C, arrows, symbols, Paste), after unkernel's page.
+- Boot page: Preview of web servers in the device (Phoenix, LiveView,
+  Livebook). A service worker relays `vm/<id>/<port>/` to the guest's
+  127.0.0.1:<port> through `vm.fetch()`, and a WebSocket shim carries the
+  page's sockets over `vm.connect()`. The page keeps the device's cookies
+  itself. SDK patches: export `websocketOver`, and keep Set-Cookie values on
+  `fetchOver()` responses.
 
 ## v0.1.0
 
