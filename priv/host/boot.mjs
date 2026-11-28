@@ -115,6 +115,10 @@ async function check(opts) {
   });
 
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  if (!outcome.ok && opts.quiet) {
+    // --quiet hid the console; show its end so the failure can be diagnosed.
+    process.stderr.write(`\n[nerves-unkernel] last console output:\n${text.slice(-2048)}\n`);
+  }
   process.stderr.write(`\n[nerves-unkernel] check ${outcome.ok ? "passed" : "failed"} after ${seconds} s: ${outcome.why}\n`);
   // Give the guest a moment to power off on its own (it may be shutting
   // down after printing), then stop it so disk writes are flushed or dropped.

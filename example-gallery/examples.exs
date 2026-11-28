@@ -30,7 +30,7 @@
     title: "Hello LFE",
     language: "LFE",
     description: "A Nerves project written in Lisp Flavoured Erlang.",
-    ready: "LFE Shell|Interactive Elixir|Eshell V"
+    ready: "LFE v|lfe> "
   },
   %{
     name: "hello_sqlite",

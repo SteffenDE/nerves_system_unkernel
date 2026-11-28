@@ -154,7 +154,7 @@ const dec = new TextDecoder();
 let seenIex = false;
 vm.onOutput((bytes) => {
   term.write(bytes);
-  if (!seenIex && /Interactive Elixir|Eshell V|LFE Shell/.test(dec.decode(bytes))) {
+  if (!seenIex && /Interactive Elixir|Eshell V|LFE v|lfe> /.test(dec.decode(bytes))) {
     seenIex = true;
     window.iexAt = (performance.now() - t0) / 1000;
     setStatus(`Shell after ${window.iexAt.toFixed(1)} s · ${cmdline}`);
