@@ -254,6 +254,12 @@ writes in IndexedDB.
    must report `boots=2`.
 4. Build the example gallery. On pushes to `main`, deploy it to GitHub Pages.
 
+The system build (about 20 minutes) is cached, keyed on the files in the
+system's artifact checksum plus `VERSION` and `mix.lock`. A push that only
+changes the boot page, the gallery, the mix tasks or docs reuses the cached
+archive and goes straight to the boot test and the gallery. Tags always
+build.
+
 Tags (`v*`) create a draft GitHub release with the system archive, which
 `artifact_sites` in `mix.exs` downloads from.
 

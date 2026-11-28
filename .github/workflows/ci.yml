@@ -96,7 +96,39 @@ jobs:
       - uses: actions/checkout@v6
       - run: scripts/unkernel.sh check
 
+  # The system archive only depends on the files in its artifact checksum
+  # (source_finger_print_files in mix.exs), so a build is reused for every
+  # push that does not change them: changes to the boot page, the gallery,
+  # the mix tasks or the docs skip the 20 minute Buildroot build. The key
+  # hashes those files plus VERSION and mix.lock. Tags always build, so a
+  # release gets a fresh archive and Hex package.
+  system-cache:
+    runs-on: ubuntu-24.04
+    outputs:
+      hit: ${{ steps.restore.outputs.cache-hit == 'true' && github.ref_type != 'tag' }}
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: key
+        name: Cache key
+        run: echo "key=system-${{ hashFiles('Config.in', 'config/config.exs', 'external.mk', 'fwup-ops.conf', 'fwup.conf', 'fwup_include/**', 'mix.exs', 'mix.lock', 'VERSION', 'nerves_defconfig', 'package/**', 'post-build.sh', 'post-createfs.sh', 'rootfs_overlay/**', 'scripts/**', 'unkernel.lock', 'unkernel-patches/**') }}" >> "$GITHUB_OUTPUT"
+      - id: restore
+        if: github.ref_type != 'tag'
+        uses: actions/cache/restore@v6
+        with:
+          path: deploy/system
+          key: ${{ steps.key.outputs.key }}
+      # Under the name build-package's artifact has, which later jobs download.
+      - name: Provide the cached system archive
+        if: steps.restore.outputs.cache-hit == 'true' && github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nerves_system_unkernel-${{ github.sha }}
+          path: deploy/system
+
   get-br-dependencies:
+    needs: [system-cache]
+    if: needs.system-cache.outputs.hit != 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -109,7 +141,8 @@ jobs:
           nerves-bootstrap-version: ${{ env.NERVES_BOOTSTRAP_VERSION }}
 
   build-package:
-    needs: [get-br-dependencies]
+    needs: [system-cache, get-br-dependencies]
+    if: needs.system-cache.outputs.hit != 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -120,11 +153,20 @@ jobs:
           otp-version: ${{ env.OTP_VERSION }}
           elixir-version: ${{ env.ELIXIR_VERSION }}
           nerves-bootstrap-version: ${{ env.NERVES_BOOTSTRAP_VERSION }}
+      - name: Cache the system archive
+        if: github.ref_type != 'tag'
+        uses: actions/cache/save@v6
+        with:
+          path: deploy/system
+          key: ${{ needs.system-cache.outputs.key }}
 
   # Build the smoke test firmware against the new system and boot it on
   # unkernel twice. The second boot checks that /root kept its data.
   boot-test:
-    needs: [build-package]
+    needs: [system-cache, build-package]
+    if: >-
+      !cancelled() && needs.system-cache.result == 'success' &&
+      (needs.build-package.result == 'success' || needs.build-package.result == 'skipped')
     runs-on: ubuntu-24.04
     env:
       MIX_TARGET: unkernel
@@ -159,7 +201,10 @@ jobs:
 
   # Build the nerves_examples gallery against the new system.
   gallery:
-    needs: [build-package]
+    needs: [system-cache, build-package]
+    if: >-
+      !cancelled() && needs.system-cache.result == 'success' &&
+      (needs.build-package.result == 'success' || needs.build-package.result == 'skipped')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -190,7 +235,12 @@ jobs:
 
   deploy-gallery:
     needs: [gallery, boot-test, unkernel-lock]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Explicit results: with a cached system, build-package is skipped, which
+    # would make the default success() false for jobs after it.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'push' &&
+      needs.gallery.result == 'success' && needs.boot-test.result == 'success' &&
+      needs.unkernel-lock.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       pages: write
