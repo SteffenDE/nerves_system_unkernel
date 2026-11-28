@@ -92,9 +92,11 @@ jobs:
           node host/boot.mjs image test/smoke/_build/unkernel_dev/nerves/images/smoke.fw -o smoke.img
           node host/test-loader.mjs smoke.img
       - name: First boot
-        run: node host/boot.mjs check smoke.img --expect 'SMOKE: ok boots=1' --fail 'SMOKE: fail' --timeout 300
+        run: |
+          node host/boot.mjs check smoke.img --expect 'SMOKE: ok boots=1' --fail 'SMOKE: fail' --timeout 300
       - name: Second boot (data in /root persists)
-        run: node host/boot.mjs check smoke.img --expect 'SMOKE: ok boots=2' --fail 'SMOKE: fail' --timeout 300
+        run: |
+          node host/boot.mjs check smoke.img --expect 'SMOKE: ok boots=2' --fail 'SMOKE: fail' --timeout 300
 
   deploy-package:
     needs: [build-package, boot-test]
