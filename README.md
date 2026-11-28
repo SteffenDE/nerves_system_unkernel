@@ -193,6 +193,43 @@ interrupt thread does not park yet (hello_gpio).
 `mix nerves.unkernel.snapshot` takes a snapshot of a booted disk image
 outside the browser. The gallery does not use it.
 
+### Preview of web servers
+
+The boot page's Preview button shows a web server in the device, such as
+Phoenix, LiveView or Livebook, in a pane next to the console. The page lists
+the TCP ports the device listens on (from `/proc/net/tcp`, every 10 s) and
+loads the chosen one. A green dot on the button means a server is up. With
+`?preview=1` in the boot page URL, the pane opens when the first server
+starts.
+
+The preview needs no network in the device:
+
+- A service worker (`vm-sw.js`, scope `vm/`) answers
+  `vm/<id>/<port>/<path>`. It passes each request to the boot page that runs
+  device `<id>`. The page calls `vm.fetch()` on the guest's
+  `127.0.0.1:<port>` and streams the response back.
+- The service worker adds a WebSocket shim (`vm-ws.js`) to HTML documents.
+  Its WebSockets reach the page over a BroadcastChannel. The page opens them
+  with the SDK's `websocketOver()` over `vm.connect()`.
+- Browsers ignore Set-Cookie in responses a service worker builds. The page
+  keeps the device's cookies per port instead and sends them with each
+  request and WebSocket handshake. A LiveView socket needs the session
+  cookie.
+
+`vm-sw.js` and `vm-ws.js` are adapted from unkernel's web page (MIT). Two
+SDK patches support them: `0003` exports `websocketOver`, and `0004` keeps
+the guest's Set-Cookie values on `fetchOver()` responses.
+
+Limits:
+
+- The preview needs a secure context (https or localhost) for the service
+  worker.
+- Root-relative links in the device's pages (`/assets/app.js`) work, and so
+  do LiveView navigations. A full navigation to a root-relative URL in a new
+  tab leaves the preview, because the service worker only relays requests
+  from preview documents.
+- The device's servers must listen on IPv4: the kernel has no IPv6.
+
 ## Using it
 
 Add the system to an app like any other Nerves system. It is not on Hex
@@ -245,8 +282,9 @@ module at startup, and the BEAM JIT compiles each one under emulation.
 `example-gallery/` builds projects from
 [nerves_examples](https://github.com/nerves-project/nerves_examples) for this
 system and publishes them as a static site, where each example boots in the
-browser. `example-gallery/examples.exs` lists the examples. Examples that need
-hardware (GPIO, Wi-Fi, a display) are not included yet.
+browser. `example-gallery/examples.exs` lists the examples. hello_gpio and
+blinky use the virtual board, and hello_live_view opens in the Preview pane.
+Examples that need Wi-Fi or a display are not included yet.
 
 ```sh
 elixir example-gallery/build.exs path/to/nerves_examples _site [NAME...]
@@ -310,12 +348,8 @@ GitHub Actions workflow has not run yet.
 
 - Firmware updates from inside the guest (`fwup -t upgrade` on `/dev/wda`),
   tested end to end.
-- A watchdog for nerves_heart. unkernel's kernel has no watchdog driver;
-  nerves_heart runs without one and logs that.
 - Networking. unkernel's SDK has user-mode NAT on Node (`run --net`) and Wisp
   in browsers. Neither is wired into the browser page yet.
-- Showing a device's web UI (hello_live_view) on the page through
-  `vm.fetch()`.
 - More virtual hardware: I2C and SPI devices, and a display stack for Scenic
   or emerge (hello_scenic needs cairo in the system).
 - CI tests for the page itself (the GPIO board and the screen). They were

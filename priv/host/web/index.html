@@ -573,6 +573,7 @@ function setupPreview() {
   }
   let preview = null;
   let ports = [];
+  let autoOpen = params.get("preview") === "1";
   const ready = startPreview({ sdk, getVm: () => window.vm ?? null })
     .then((p) => { preview = p; button.disabled = false; })
     .catch((err) => { button.title = `The preview is not available: ${err.message}`; });
@@ -590,6 +591,8 @@ function setupPreview() {
         if (ports.includes(current)) portSelect.value = String(current);
         dot.hidden = ports.length === 0;
         if (!pane.hidden) show();
+        // ?preview=1 (gallery examples with a web page): open the pane when the first server is up.
+        else if (autoOpen && ports.length && preview) { autoOpen = false; setOpen(true); }
       }
     } catch { /* the agent is not up yet */ }
   };
@@ -617,19 +620,20 @@ function setupPreview() {
   };
   form.addEventListener("submit", (e) => { e.preventDefault(); load(); });
   portSelect.addEventListener("change", load);
+  const setOpen = (open) => {
+    pane.hidden = !open;
+    document.body.classList.toggle("previewing", open);
+    if (open) show();
+    dispatchEvent(new Event("resize"));
+  };
   button.addEventListener("click", async () => {
     await ready;
     if (!preview) return;
-    pane.hidden = !pane.hidden;
-    document.body.classList.toggle("previewing", !pane.hidden);
-    if (!pane.hidden) { await refresh(); show(); }
-    dispatchEvent(new Event("resize"));
+    autoOpen = false;
+    if (pane.hidden) await refresh();
+    setOpen(pane.hidden);
   });
-  document.getElementById("preview-close").addEventListener("click", () => {
-    pane.hidden = true;
-    document.body.classList.remove("previewing");
-    dispatchEvent(new Event("resize"));
-  });
+  document.getElementById("preview-close").addEventListener("click", () => setOpen(false));
 }
 
 // --- Snapshots: save the running device, resume saved states -------------

@@ -11,9 +11,10 @@
 #   1. copies the project and adds an :unkernel target that uses this
 #      repository's system, and starts the release with -mode interactive
 #      (faster boots: modules load when first used); examples.exs can add
-#      dependencies (`extra_deps`), target config (`target_config`) and
-#      files (`extra_files`);
-#   2. runs `mix firmware`;
+#      dependencies (`extra_deps`), target config (`target_config`), files
+#      (`extra_files`) and text replacements (`replace`);
+#   2. runs `mix firmware`, after the example's host steps (`host_steps`,
+#      such as Phoenix's assets.deploy), with the example's `env`;
 #   3. boots it with `mix nerves.unkernel.check` until the shell starts;
 #   4. packs it with `mix nerves.unkernel.pack` into OUT_DIR/firmware/.
 #
@@ -40,7 +41,7 @@ File.mkdir_p!(Path.join(out_dir, "firmware"))
 
 cmd = fn cmd, args, opts ->
   IO.puts("$ #{Enum.join([cmd | args], " ")}")
-  env = [{"MIX_TARGET", "unkernel"} | Keyword.get(opts, :env, [])]
+  env = Map.merge(%{"MIX_TARGET" => "unkernel"}, Map.new(Keyword.get(opts, :env, [])))
   {_, status} = System.cmd(cmd, args, cd: opts[:cd], env: env, into: IO.stream(), stderr_to_stdout: true)
   status
 end
@@ -82,6 +83,13 @@ patch_project = fn dir, example ->
     File.write!(Path.join(dir, path), content)
   end
 
+  for {path, pairs} <- Map.get(example, :replace, %{}), {from, to} <- pairs do
+    file = Path.join(dir, path)
+    text = File.read!(file)
+    if not String.contains?(text, from), do: raise("#{file}: #{inspect(from)} not found")
+    File.write!(file, String.replace(text, from, to))
+  end
+
   if config = example[:target_config] do
     File.write!(Path.join(dir, "config/target.exs"), "\n" <> config, [:append])
   end
@@ -104,17 +112,24 @@ built =
     File.cp_r!(Path.join(examples_dir, example.name), dir)
     patch_project.(dir, example)
 
-    cmd!.("mix", ["deps.get"], cd: dir)
-    cmd!.("mix", ["firmware"], cd: dir)
+    env = Map.get(example, :env, [])
+
+    for args <- Map.get(example, :host_steps, []) do
+      cmd!.("mix", args, cd: dir, env: [{"MIX_TARGET", "host"} | env])
+    end
+
+    cmd!.("mix", ["deps.get"], cd: dir, env: env)
+    cmd!.("mix", ["firmware"], cd: dir, env: env)
 
     cmd!.(
       "mix",
       ["nerves.unkernel.check", "--expect", example.ready, "--timeout", "300", "--quiet"],
-      cd: dir
+      cd: dir,
+      env: env
     )
 
     name = Path.join([out_dir, "firmware", example.name])
-    cmd!.("mix", ["nerves.unkernel.pack", "-o", name], cd: dir)
+    cmd!.("mix", ["nerves.unkernel.pack", "-o", name], cd: dir, env: env)
 
     Map.merge(example, %{
       data_bytes: File.stat!(name <> ".data").size,
@@ -163,6 +178,7 @@ entries =
       "description" => e.description,
       "firmware" => e.firmware,
       "data_bytes" => e.data_bytes,
+      "preview" => Map.get(e, :preview, false),
       "source" => "https://github.com/nerves-project/nerves_examples/tree/main/#{e.name}"
     }
   end

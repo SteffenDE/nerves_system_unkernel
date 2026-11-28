@@ -7,6 +7,10 @@
 #   extra_deps   dependencies to add ("@REPO@" is this repository)
 #   target_config  appended to the example's config/target.exs
 #   extra_files  files to add, relative to the project
+#   replace      %{path => [{from, to}]}: text to replace in project files
+#   env          environment for the mix commands, such as MIX_ENV
+#   host_steps   mix commands to run with MIX_TARGET=host before the firmware
+#   preview      true: the example serves a web page (the boot page's Preview)
 #
 # hello_gpio and blinky use the system's virtual board (unkernel-hw): a
 # gpio-sim chip and LEDs, shown on the boot page. Examples that need other
@@ -62,5 +66,17 @@
       config :blinky, indicators: %{default: %{green: "ACT"}}
       """
     }
+  },
+  %{
+    name: "hello_live_view",
+    title: "Hello LiveView",
+    language: "Elixir",
+    description: "Phoenix LiveView on the device, in the boot page's Preview pane.",
+    ready: "Interactive Elixir",
+    preview: true,
+    env: [{"MIX_ENV", "prod"}],
+    host_steps: [["deps.get"], ["assets.deploy"]],
+    # The kernel has no IPv6.
+    replace: %{"config/runtime.exs" => [{"ip: {0, 0, 0, 0, 0, 0, 0, 0}", "ip: {0, 0, 0, 0}"}]}
   }
 ]

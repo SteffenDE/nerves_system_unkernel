@@ -52,6 +52,7 @@ try {
   const { examples } = await (await fetch("examples.json", { cache: "no-cache" })).json();
   for (const e of examples) {
     const params = new URLSearchParams({ extents: e.firmware, title: e.title, gallery: "1", source: e.source });
+    if (e.preview) params.set("preview", "1");
     const icon = el("span", { className: "card-icon" });
     icon.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${iconFor(e)}</svg>`;
     grid.append(
@@ -61,6 +62,7 @@ try {
         el("span", { className: "card-text" }, e.description),
         el("span", { className: "card-meta" },
           el("span", { className: "chip accent" }, e.language),
+          ...(e.preview ? [el("span", { className: "chip" }, "Web page")] : []),
           el("span", { className: "chip" }, `${(e.data_bytes / 1048576).toFixed(0)} MB`))));
   }
 } catch (err) {
