@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Boot page: a virtio-gpu device (`/dev/dri/card0`, KMS with dumb buffers)
+  besides `/dev/fb0`; `?gpu=0` leaves it out. The Screen panel can be made
+  larger (button, or `?screen=large`).
+- Boot page: fixed pointer positions on the screen. They were sent in the
+  wrong unit, so every absolute position ended at the bottom-right corner.
+- `examples/emerge_clock`: a clock drawn with Emerge (Skia's CPU renderer
+  through DRM/KMS) and Solve. The gallery builds examples from `examples/`
+  too, and shows emerge_clock with the large screen.
+
 ## v0.2.0
 
 - Build unkernel from the `unkernel` submodule with `unkernel-patches/`

@@ -37,8 +37,11 @@ const icons = {
   chip: '<rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
   database: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
   code: '<path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/><path d="m14 4-4 16"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
+  screen: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
 };
 const iconFor = (e) =>
+  e.screen ? icons.screen : e.preview ? icons.globe :
   e.name.includes("gpio") || e.name === "blinky" ? icons.chip : e.name.includes("sqlite") ? icons.database : e.language === "Elixir" ? icons.terminal : icons.code;
 
 const el = (tag, props = {}, ...children) => {
@@ -53,6 +56,7 @@ try {
   for (const e of examples) {
     const params = new URLSearchParams({ extents: e.firmware, title: e.title, gallery: "1", source: e.source });
     if (e.preview) params.set("preview", "1");
+    if (e.screen) params.set("screen", e.screen);
     const icon = el("span", { className: "card-icon" });
     icon.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${iconFor(e)}</svg>`;
     grid.append(
@@ -63,6 +67,7 @@ try {
         el("span", { className: "card-meta" },
           el("span", { className: "chip accent" }, e.language),
           ...(e.preview ? [el("span", { className: "chip" }, "Web page")] : []),
+          ...(e.screen ? [el("span", { className: "chip" }, "Screen")] : []),
           el("span", { className: "chip" }, `${(e.data_bytes / 1048576).toFixed(0)} MB`))));
   }
 } catch (err) {

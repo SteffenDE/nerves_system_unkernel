@@ -8,7 +8,8 @@
 # 24 and npm. GALLERY_WORK_DIR sets where the projects are built (default: a
 # directory in the system temp dir). For each example it:
 #
-#   1. copies the project and adds an :unkernel target that uses this
+#   1. copies the project (from nerves_examples, or from examples/ in this
+#      repository with `local: true`) and adds an :unkernel target that uses this
 #      repository's system, and starts the release with -mode interactive
 #      (faster boots: modules load when first used); examples.exs can add
 #      dependencies (`extra_deps`), target config (`target_config`), files
@@ -109,10 +110,20 @@ built =
     IO.puts("\n== #{example.name}")
     dir = Path.join(work, example.name)
     File.rm_rf!(dir)
-    File.cp_r!(Path.join(examples_dir, example.name), dir)
-    patch_project.(dir, example)
+    # Examples in this repository (examples/NAME) are written for this
+    # system already: they get no patches, keep their lock file and find the
+    # system through NERVES_SYSTEM_UNKERNEL_PATH.
+    local = Map.get(example, :local, false)
 
-    env = Map.get(example, :env, [])
+    if local do
+      File.cp_r!(Path.join([repo, "examples", example.name]), dir)
+      for d <- ["_build", "deps"], do: File.rm_rf!(Path.join(dir, d))
+    else
+      File.cp_r!(Path.join(examples_dir, example.name), dir)
+      patch_project.(dir, example)
+    end
+
+    env = Map.get(example, :env, []) ++ if(local, do: [{"NERVES_SYSTEM_UNKERNEL_PATH", repo}], else: [])
 
     for args <- Map.get(example, :host_steps, []) do
       cmd!.("mix", args, cd: dir, env: [{"MIX_TARGET", "host"} | env])
@@ -179,7 +190,12 @@ entries =
       "firmware" => e.firmware,
       "data_bytes" => e.data_bytes,
       "preview" => Map.get(e, :preview, false),
-      "source" => "https://github.com/nerves-project/nerves_examples/tree/main/#{e.name}"
+      "screen" => Map.get(e, :screen),
+      "source" =>
+        if(Map.get(e, :local),
+          do: "https://github.com/SteffenDE/nerves_system_unkernel/tree/main/examples/#{e.name}",
+          else: "https://github.com/nerves-project/nerves_examples/tree/main/#{e.name}"
+        )
     }
   end
 

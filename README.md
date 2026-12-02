@@ -147,11 +147,22 @@ The agent lets the host use the SDK's guest API, all over vsock:
 
 ### Screen and virtual hardware
 
-The browser page (`priv/host/web/index.html`) gives the device a
-640x480 framebuffer (`/dev/fb0`). The screen panel appears while a program
-has the framebuffer open. Keys pressed on the focused screen and the pointer
-go to the device through evdev (`/dev/input/event*`: keyboard, mouse and an
-absolute tablet).
+The browser page (`priv/host/web/index.html`) gives the device a display in
+two forms:
+
+- a 640x480 framebuffer, `/dev/fb0`;
+- a virtio-gpu device, `/dev/dri/card0`, with KMS and dumb buffers (2D, no
+  GPU acceleration). Its scanout replaces the framebuffer's pixels while a
+  program uses it. `?gpu=0` leaves it out.
+
+The Screen panel appears while a program uses the display. Its button, or
+`?screen=large`, makes it larger. Keys pressed on the focused screen and the
+pointer go to the device through evdev (`/dev/input/event*`: keyboard, mouse
+and an absolute tablet).
+
+[Emerge](https://github.com/emerge-elixir/emerge) works on the DRM device
+with its precompiled raster renderer (`compiled_backends: [drm: [:raster]]`);
+`examples/emerge_clock` is an example.
 
 On touch devices, an extra-keys bar (after unkernel's page) appears above
 the on-screen keyboard: Esc, Tab, a latching Ctrl that applies to the next
@@ -284,6 +295,8 @@ module at startup, and the BEAM JIT compiles each one under emulation.
 system and publishes them as a static site, where each example boots in the
 browser. `example-gallery/examples.exs` lists the examples. hello_gpio and
 blinky use the virtual board, and hello_live_view opens in the Preview pane.
+The gallery also builds projects from `examples/` in this repository:
+emerge_clock draws on the screen with Emerge and Solve.
 Examples that need Wi-Fi or a display are not included yet.
 
 ```sh
@@ -364,9 +377,10 @@ a real phone keyboard.
   tested end to end.
 - Networking. unkernel's SDK has user-mode NAT on Node (`run --net`) and Wisp
   in browsers. Neither is wired into the browser page yet.
-- More virtual hardware: I2C and SPI devices, and a display stack for Scenic
-  or emerge (hello_scenic needs cairo in the system; emerge needs GL, which
-  unkernel can render through virtio-gpu and WebGL2).
+- More virtual hardware: I2C and SPI devices.
+- GPU rendering. unkernel can render guest OpenGL through virtio-gpu (virgl)
+  and WebGL2, but the system has no Mesa. Emerge uses its CPU renderer.
+  hello_scenic needs cairo in the system.
 - Snapshots of devices that wait on GPIO interrupts. The kernel's interrupt
   threads do not park yet.
 - Livebook in the gallery (nerves_livebook). The preview should handle it,

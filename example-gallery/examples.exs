@@ -11,6 +11,9 @@
 #   env          environment for the mix commands, such as MIX_ENV
 #   host_steps   mix commands to run with MIX_TARGET=host before the firmware
 #   preview      true: the example serves a web page (the boot page's Preview)
+#   local        true: the project is examples/NAME in this repository, written
+#                for this system (no patches; its mix.lock is kept)
+#   screen       "large": the boot page starts with the large Screen panel
 #
 # hello_gpio and blinky use the system's virtual board (unkernel-hw): a
 # gpio-sim chip and LEDs, shown on the boot page. Examples that need other
@@ -78,5 +81,14 @@
     host_steps: [["deps.get"], ["assets.deploy"]],
     # The kernel has no IPv6.
     replace: %{"config/runtime.exs" => [{"ip: {0, 0, 0, 0, 0, 0, 0, 0}", "ip: {0, 0, 0, 0}"}]}
+  },
+  %{
+    name: "emerge_clock",
+    title: "Emerge Clock",
+    language: "Elixir",
+    description: "An Emerge UI with Solve state, drawn by Skia through DRM/KMS. Click the buttons on the screen.",
+    ready: "Interactive Elixir",
+    local: true,
+    screen: "large"
   }
 ]

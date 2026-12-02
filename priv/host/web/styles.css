@@ -468,6 +468,22 @@ html.kb #devices-separator {
   border-bottom: 1px solid var(--line);
 }
 
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -6px 0 4px;
+}
+
+.side-head .side-title {
+  margin: 0;
+}
+
+/* The large screen: a wider side panel, still leaving the console room. */
+body.screen-large .side-panel {
+  width: min(680px, 55vw);
+}
+
 .side-title {
   margin: 0 0 10px;
   font-size: 11px;
@@ -586,6 +602,11 @@ html.kb #devices-separator {
   .side-panel {
     width: auto;
     max-height: 50%;
+  }
+
+  body.screen-large .side-panel {
+    width: auto;
+    max-height: 75%;
   }
 
   .top-bar .status {

@@ -75,9 +75,14 @@
     <div class="separator" id="devices-separator" hidden></div>
     <aside class="side-panel" id="devices" hidden>
       <section class="side-section" id="screen-panel" hidden>
-        <h2 class="side-title">Screen</h2>
+        <div class="side-head">
+          <h2 class="side-title">Screen</h2>
+          <button class="icon-button" type="button" id="screen-size" title="Enlarge the screen" aria-label="Enlarge the screen" aria-pressed="false">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"/></svg>
+          </button>
+        </div>
         <canvas id="screen" tabindex="0" width="640" height="480"></canvas>
-        <p class="hint"><code>/dev/fb0</code>. Click the screen to send keys and the pointer to the device.</p>
+        <p class="hint"><code>/dev/fb0</code> or DRM (<code>/dev/dri/card0</code>). Click the screen to send keys and the pointer to the device.</p>
       </section>
       <section class="side-section" id="gpio-panel" hidden>
         <h2 class="side-title">Board</h2>
@@ -114,7 +119,7 @@ import { openDeviceDisk } from "./extents.mjs";
 import { deleteSnapshot, incompatibility, listSnapshots, loadSnapshot, saveSnapshot } from "./snapshots.mjs";
 import { listeningPorts, previewSupported, startPreview } from "./preview.mjs";
 
-const { checkSupport, createKernel, resetHttpDisk, domCodeToLinux, ABS_MAX, BTN_LEFT } = sdk;
+const { checkSupport, createKernel, resetHttpDisk, domCodeToLinux, BTN_LEFT } = sdk;
 
 // ?img=URL      a raw disk image, read with Range requests (boot.mjs serve)
 // ?extents=NAME a compact image, NAME.json + NAME.data (boot.mjs pack; the gallery)
@@ -242,6 +247,10 @@ const kernelOptions = {
   disks: [disk],
   memoryMiB: mem,
   display: { width: 640, height: 480 },
+  // A virtio-gpu device: /dev/dri/card0 with KMS and dumb buffers, for
+  // programs that draw through DRM (Emerge, Scenic's DRM driver). Its
+  // scanout replaces /dev/fb0's pixels on the screen while in use.
+  gpu: params.get("gpu") !== "0",
   onDisplay: (mode) => showScreen(mode),
 };
 let vm;
@@ -378,7 +387,7 @@ function setupKeyBar() {
   return { applyCtrl };
 }
 
-// --- Screen: /dev/fb0 on a canvas, keys and pointer through evdev ---------
+// --- Screen: /dev/fb0 or the DRM scanout on a canvas, keys and pointer through evdev
 function showDevices() {
   const any = !document.getElementById("screen-panel").hidden || !document.getElementById("gpio-panel").hidden;
   document.getElementById("devices").hidden = !any;
@@ -413,6 +422,20 @@ function showScreen(mode) {
   }
 }
 
+// The Screen panel's size: normal, or large (the button; ?screen=large).
+function setupScreenSize() {
+  const button = document.getElementById("screen-size");
+  const set = (large) => {
+    document.body.classList.toggle("screen-large", large);
+    button.setAttribute("aria-pressed", String(large));
+    button.title = button.ariaLabel = large ? "Make the screen smaller" : "Enlarge the screen";
+    dispatchEvent(new Event("resize"));
+  };
+  button.addEventListener("click", () => set(!document.body.classList.contains("screen-large")));
+  set(params.get("screen") === "large");
+}
+setupScreenSize();
+
 function setupScreenInput(vm) {
   const canvas = document.getElementById("screen");
   const key = (e, down) => {
@@ -425,11 +448,11 @@ function setupScreenInput(vm) {
   canvas.addEventListener("keydown", (e) => key(e, true));
   canvas.addEventListener("keyup", (e) => key(e, false));
   canvas.addEventListener("blur", () => vm.evdev.releaseAll());
+  // moveTo() takes the position as fractions of the screen (0 to 1).
   const point = (e) => {
     const r = canvas.getBoundingClientRect();
-    const x = Math.round(((e.clientX - r.left) / r.width) * ABS_MAX);
-    const y = Math.round(((e.clientY - r.top) / r.height) * ABS_MAX);
-    vm.evdev.moveTo(Math.max(0, Math.min(ABS_MAX, x)), Math.max(0, Math.min(ABS_MAX, y)));
+    const clamp = (v) => Math.max(0, Math.min(1, v));
+    vm.evdev.moveTo(clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height));
   };
   canvas.addEventListener("pointermove", point);
   canvas.addEventListener("pointerdown", (e) => { canvas.focus(); point(e); vm.evdev.tabletButton(BTN_LEFT, true); });
