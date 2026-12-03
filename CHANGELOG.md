@@ -7,9 +7,15 @@
   larger (button, or `?screen=large`).
 - Boot page: fixed pointer positions on the screen. They were sent in the
   wrong unit, so every absolute position ended at the bottom-right corner.
-- `examples/emerge_clock`: a clock drawn with Emerge (Skia's CPU renderer
-  through DRM/KMS) and Solve. The gallery builds examples from `examples/`
-  too, and shows emerge_clock with the large screen.
+- Guest OpenGL ES 3.0: Mesa 26.1 (virgl Gallium driver, EGL, GBM, GLES)
+  and kmscube in the system; the boot page enables unkernel's virgl renderer
+  on WebGL2 (`?gl=0` leaves it out) and shows GL scanouts. The root file
+  system grows by about 20 MB uncompressed (4 MB compressed), most of it
+  `libgallium`.
+- `examples/emerge_clock`: a clock drawn with Emerge and Solve, on OpenGL
+  through virgl when the page has WebGL2 (the second hand sweeps), else on
+  Skia's CPU renderer through KMS. The gallery builds examples from
+  `examples/` too, and shows emerge_clock with the large screen.
 
 ## v0.2.0
 

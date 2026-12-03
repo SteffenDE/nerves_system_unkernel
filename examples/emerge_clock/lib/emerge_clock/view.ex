@@ -17,7 +17,21 @@ defmodule EmergeClock.View do
 
   @impl Viewport
   def mount(_opts) do
-    {:ok, %Emerge.Config{output: output(), renderer: %Emerge.Config.Renderer{api: :raster}}}
+    api = renderer_api()
+    :persistent_term.put({__MODULE__, :api}, api)
+    {:ok, %Emerge.Config{output: output(), renderer: %Emerge.Config.Renderer{api: api}}}
+  end
+
+  # OpenGL when the virtio-gpu device has 3D (virgl), else Skia's CPU
+  # renderer. Emerge's DRM output does not fall back by itself. The kernel
+  # logs the device's features when it probes it: "[drm] features: +virgl ...".
+  if Mix.target() == :host do
+    defp renderer_api, do: :auto
+  else
+    defp renderer_api do
+      {log, _} = System.cmd("dmesg", [])
+      if log =~ "features: +virgl", do: :opengl, else: :raster
+    end
   end
 
   if Mix.target() == :host do
@@ -58,6 +72,7 @@ defmodule EmergeClock.View do
           ),
           el([Font.size(18), Font.color(t.muted)], text(Calendar.strftime(now, "%a, %d %b %Y"))),
           el([Font.size(14), Font.color(t.muted)], text("Emerge + Solve on Nerves")),
+          el([Font.size(14), Font.color(t.muted)], text(renderer_label())),
           row([spacing(10), padding_each(10, 0, 0, 0)], [
             button(
               if(settings.format == :h24, do: "12-hour", else: "24-hour"),
@@ -85,7 +100,7 @@ defmodule EmergeClock.View do
         [
           hand(hours * 30, 76, 8, t.hand),
           hand(minutes * 6, 112, 6, t.hand),
-          hand(seconds * 6, 124, 2, t.accent),
+          second_hand(now, t),
           cap(t)
         ]
 
@@ -103,11 +118,29 @@ defmodule EmergeClock.View do
     )
   end
 
+  # With OpenGL the second hand sweeps: each tick animates its rotation to
+  # the new second over one second. The angle counts up through the day, so
+  # the hand does not turn back at :00. On the CPU renderer it jumps once a
+  # second, which keeps the emulated CPU mostly idle.
+  defp second_hand(now, t) do
+    {seconds, _} = NaiveDateTime.to_time(now) |> Time.to_seconds_after_midnight()
+
+    rotation =
+      if :persistent_term.get({__MODULE__, :api}, :auto) == :opengl,
+        do: Animation.change([Transform.rotate(seconds * 6)], 1000, :linear),
+        else: Transform.rotate(seconds * 6)
+
+    radial(rotation, @radius - 124, 124, 2, t.accent)
+  end
+
   # A bar of the given length that starts `inset` pixels below the top of a
   # dial-sized square, turned `deg` degrees clockwise around the center.
-  defp radial(deg, inset, len, thickness, color) do
+  defp radial(deg, inset, len, thickness, color) when is_number(deg),
+    do: radial(Transform.rotate(deg), inset, len, thickness, color)
+
+  defp radial(rotation, inset, len, thickness, color) do
     el(
-      [width(px(@dial)), height(px(@dial)), Transform.rotate(deg), padding_each(inset, 0, 0, 0)],
+      [width(px(@dial)), height(px(@dial)), rotation, padding_each(inset, 0, 0, 0)],
       el(
         [
           width(px(thickness)),
@@ -142,6 +175,14 @@ defmodule EmergeClock.View do
         none()
       )
     )
+  end
+
+  defp renderer_label do
+    case :persistent_term.get({__MODULE__, :api}, :auto) do
+      :opengl -> "OpenGL ES (virgl, WebGL2)"
+      :raster -> "Skia on the CPU (KMS)"
+      _ -> "Skia"
+    end
   end
 
   defp digital(now, :h24), do: Calendar.strftime(now, "%H:%M:%S")

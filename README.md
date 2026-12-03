@@ -151,9 +151,16 @@ The browser page (`priv/host/web/index.html`) gives the device a display in
 two forms:
 
 - a 640x480 framebuffer, `/dev/fb0`;
-- a virtio-gpu device, `/dev/dri/card0`, with KMS and dumb buffers (2D, no
-  GPU acceleration). Its scanout replaces the framebuffer's pixels while a
-  program uses it. `?gpu=0` leaves it out.
+- a virtio-gpu device, `/dev/dri/card0` and `/dev/dri/renderD128`, with KMS.
+  Its scanout replaces the framebuffer's pixels while a program uses it.
+  `?gpu=0` leaves it out.
+
+In browsers with WebGL2 the virtio-gpu device has 3D: OpenGL ES 3.0 through
+Mesa's virgl driver in the device, rendered by unkernel's virglrenderer
+(wasm) on a WebGL2 context in the page. The renderer loads on the first GL
+use. Without WebGL2, or with `?gl=0`, the device is 2D (dumb buffers only).
+The system has Mesa 26.1 with the virgl Gallium driver, EGL, GBM and GLES,
+and `kmscube` for testing; Mesa has no software fallback driver.
 
 The Screen panel appears while a program uses the display. Its button, or
 `?screen=large`, makes it larger. Keys pressed on the focused screen and the
@@ -161,8 +168,9 @@ pointer go to the device through evdev (`/dev/input/event*`: keyboard, mouse
 and an absolute tablet).
 
 [Emerge](https://github.com/emerge-elixir/emerge) works on the DRM device
-with its precompiled raster renderer (`compiled_backends: [drm: [:raster]]`);
-`examples/emerge_clock` is an example.
+with its precompiled `drm_opengl` NIF (`compiled_backends: [drm: [:raster,
+:opengl]]`), on OpenGL or on its CPU raster renderer. `examples/emerge_clock`
+is an example.
 
 On touch devices, an extra-keys bar (after unkernel's page) appears above
 the on-screen keyboard: Esc, Tab, a latching Ctrl that applies to the next
@@ -378,9 +386,8 @@ a real phone keyboard.
 - Networking. unkernel's SDK has user-mode NAT on Node (`run --net`) and Wisp
   in browsers. Neither is wired into the browser page yet.
 - More virtual hardware: I2C and SPI devices.
-- GPU rendering. unkernel can render guest OpenGL through virtio-gpu (virgl)
-  and WebGL2, but the system has no Mesa. Emerge uses its CPU renderer.
-  hello_scenic needs cairo in the system.
+- Vulkan. unkernel can translate guest Vulkan to WebGPU; the system has no
+  Vulkan driver. hello_scenic needs cairo in the system.
 - Snapshots of devices that wait on GPIO interrupts. The kernel's interrupt
   threads do not park yet.
 - Livebook in the gallery (nerves_livebook). The preview should handle it,

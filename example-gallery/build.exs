@@ -155,7 +155,10 @@ sdk = Path.join(gallery, "node_modules/unkernel/dist")
 sdk_out = Path.join(out_dir, "unkernel")
 File.rm_rf!(sdk_out)
 File.mkdir_p!(Path.join(sdk_out, "_chunks"))
-File.cp!(Path.join(sdk, "web.mjs"), Path.join(sdk_out, "web.mjs"))
+# The guest GL renderer (virglrenderer in wasm) loads from next to web.mjs.
+for file <- ["web.mjs", "virgl.mjs", "virgl.wasm"] do
+  File.cp!(Path.join(sdk, file), Path.join(sdk_out, file))
+end
 
 for file <- File.ls!(Path.join(sdk, "_chunks")), String.ends_with?(file, ".mjs") do
   File.cp!(Path.join([sdk, "_chunks", file]), Path.join([sdk_out, "_chunks", file]))

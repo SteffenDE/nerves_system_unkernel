@@ -82,7 +82,7 @@
           </button>
         </div>
         <canvas id="screen" tabindex="0" width="640" height="480"></canvas>
-        <p class="hint"><code>/dev/fb0</code> or DRM (<code>/dev/dri/card0</code>). Click the screen to send keys and the pointer to the device.</p>
+        <p class="hint"><code>/dev/fb0</code> or DRM (<code>/dev/dri/card0</code>, with OpenGL ES through WebGL2). Click the screen to send keys and the pointer to the device.</p>
       </section>
       <section class="side-section" id="gpio-panel" hidden>
         <h2 class="side-title">Board</h2>
@@ -251,6 +251,10 @@ const kernelOptions = {
   // programs that draw through DRM (Emerge, Scenic's DRM driver). Its
   // scanout replaces /dev/fb0's pixels on the screen while in use.
   gpu: params.get("gpu") !== "0",
+  // Guest OpenGL (GLES 3.0) on that device: Mesa's virgl driver in the
+  // device, virglrenderer (wasm) on a WebGL2 context here. It loads on the
+  // first GL use; without WebGL2 the device stays 2D. ?gl=0 leaves it out.
+  gl: params.get("gl") !== "0",
   onDisplay: (mode) => showScreen(mode),
 };
 let vm;
@@ -404,8 +408,23 @@ function showScreen(mode) {
     drawing = true;
     const canvas = document.getElementById("screen");
     const ctx = canvas.getContext("2d");
+    let glForce = true;
     const draw = () => {
       if (!drawing) return;
+      // A GL client on the scanout: the renderer's latest frame, without a
+      // readback (null when no 3D resource is on the scanout).
+      const scanout = window.vm?.gl?.gpu?.scanout;
+      if (scanout) {
+        if (canvas.width !== scanout.width || canvas.height !== scanout.height) {
+          canvas.width = scanout.width;
+          canvas.height = scanout.height;
+          glForce = true;
+        }
+        if (window.vm.gl.gpu.drawFrame(ctx, glForce)) glForce = false;
+        requestAnimationFrame(draw);
+        return;
+      }
+      glForce = true;
       const f = window.vm?.frame();
       if (f) {
         if (canvas.width !== f.width || canvas.height !== f.height) {
