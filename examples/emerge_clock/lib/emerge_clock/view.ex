@@ -66,10 +66,7 @@ defmodule EmergeClock.View do
       [
         el([center_y()], dial(now, t)),
         column([center_y(), width(fill()), spacing(14)], [
-          el(
-            [Font.size(48), Font.weight(700), Font.family("monospace")],
-            text(digital(now, settings.format))
-          ),
+          digital(now, settings.format, t),
           el([Font.size(18), Font.color(t.muted)], text(Calendar.strftime(now, "%a, %d %b %Y"))),
           el([Font.size(14), Font.color(t.muted)], text("Emerge + Solve on Nerves")),
           el([Font.size(14), Font.color(t.muted)], text(renderer_label())),
@@ -185,8 +182,23 @@ defmodule EmergeClock.View do
     end
   end
 
-  defp digital(now, :h24), do: Calendar.strftime(now, "%H:%M:%S")
-  defp digital(now, :h12), do: Calendar.strftime(now, "%I:%M:%S %p")
+  # The text column is about 260 px wide next to the dial. "10:00:00 AM" in
+  # one font size would not fit, so AM/PM is a smaller label after the time.
+  defp digital(now, :h24, _t), do: time_text(Calendar.strftime(now, "%H:%M:%S"))
+
+  defp digital(now, :h12, t) do
+    row([spacing(6)], [
+      time_text(Calendar.strftime(now, "%I:%M:%S")),
+      el(
+        [align_bottom(), padding_each(0, 0, 7, 0), Font.size(20), Font.weight(700), Font.color(t.muted)],
+        text(Calendar.strftime(now, "%p"))
+      )
+    ])
+  end
+
+  defp time_text(string) do
+    el([Font.size(40), Font.weight(700), Font.family("monospace")], text(string))
+  end
 
   defp button(label, on_press, t) do
     Input.button(
