@@ -295,13 +295,12 @@ It reads the image lazily over HTTP. The prefetch header written by `image`
 makes it fetch the boot set in one streamed request. Changes the device makes
 to its disk are kept in IndexedDB.
 
-A packed image (`pack`) is downloaded whole by default. `check --record FILE`
-writes the disk blocks a boot reads, up to the match and 10 s after it
-(`--settle`). `pack --boot FILE` puts these blocks at the start of the
-`.data` file. With `?fetch=lazy`, the page then streams only those blocks
-and fetches the rest with Range requests when the guest reads it. Range
-responses are not compressed, so a host that gzips the full download, such
-as GitHub Pages, saves a little on the full mode.
+`check --record FILE` writes the disk blocks a boot reads, up to the match
+and 10 s after it (`--settle`). `pack --boot FILE` puts these blocks at the
+start of the `.data` file. The page streams them first, then fetches the
+rest of the file in the background. With `?fetch=lazy`, it fetches the rest
+only when the guest reads it. A packed image without `--boot` is downloaded
+whole in one request.
 
 For faster boots, start the release with `-mode interactive` instead of
 `-mode embedded` in the app's `rel/vm.args.eex`. Embedded mode loads every
@@ -334,8 +333,9 @@ empty partitions. The packed `.data` file holds only the non-zero blocks,
 24 to 40 MB per example, so the site fits GitHub Pages. The boot page
 (`priv/host/web/index.html`) keeps the device's writes in IndexedDB.
 
-The boot page fetches the `.data` file in one request, or lazily for examples
-with `fetch: "lazy"` in `examples.exs` (see above). Any gallery link also
+The boot page fetches the boot blocks first and the rest of the `.data` file
+in the background, or only on demand for examples with `fetch: "lazy"` in
+`examples.exs` (see above). Any gallery link also
 takes `&fetch=lazy` by hand. `build.exs` then boots each packed example in
 Node over a simulated network (`measure-fetch.mjs`), once per mode, and
 writes a table of the bytes each mode fetched to the CI job summary.

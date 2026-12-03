@@ -1,6 +1,6 @@
 // Compare the two ways the boot page can download a packed example: "full"
-// (stream all of NAME.data) and "lazy" (stream the boot read set, fetch the
-// rest when the guest reads it). Boots the example in Node from a local HTTP
+// (stream the boot read set, then the rest in the background) and "lazy"
+// (stream the boot read set, fetch the rest when the guest reads it). Boots the example in Node from a local HTTP
 // server with a simulated network, once per mode, through the page's own
 // disk code (priv/host/extents.mjs) and unkernel's HttpBase.
 //
@@ -14,7 +14,6 @@
 import { createServer } from "node:http";
 import { openSync, closeSync, fstatSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
 import * as sdk from "unkernel/node";
 import { openDeviceDisk } from "../priv/host/extents.mjs";
 import { nervesBoot } from "../priv/host/nerves-loader.mjs";
@@ -130,9 +129,6 @@ const data = readFileSync(join(dir, `${name}.data`));
 const result = {
   name,
   data_bytes: data.length,
-  // What a full download costs from a host that gzips it (GitHub Pages does;
-  // Range responses are not compressed: browsers send them as identity).
-  data_gzip_bytes: gzipSync(data, { level: 6 }).length,
   boot_bytes: index.boot ?? 0,
   network: { latency_ms: latency, mbit: (rate * 8) / 1e6 },
   settle_s: settle / 1000,
@@ -142,7 +138,8 @@ const result = {
 server.close();
 
 const mib = (n) => `${(n / 1048576).toFixed(1)} MiB`;
-console.log(`${name}: full ${mib(result.data_bytes)} (gzip ${mib(result.data_gzip_bytes)}), shell after ${result.full.ready.seconds.toFixed(1)} s`);
+const f = result.full;
+console.log(`${name}: full ${mib(f.ready.bytes)} at the shell, ${mib(f.after.bytes)} of ${mib(result.data_bytes)} after ${settle / 1000} s more (${f.after.requests} requests), shell after ${f.ready.seconds.toFixed(1)} s`);
 if (result.lazy) {
   const l = result.lazy;
   console.log(`${name}: lazy ${mib(l.ready.bytes)} at the shell (${l.ready.requests} requests), ${mib(l.after.bytes)} after ${settle / 1000} s more (${l.after.requests} requests), shell after ${l.ready.seconds.toFixed(1)} s`);

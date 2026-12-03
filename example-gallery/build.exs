@@ -180,9 +180,9 @@ mib = fn n -> :erlang.float_to_binary(n / 1_048_576, decimals: 1) end
 
 rows =
   for %{measured: %{"lazy" => lazy} = m} = e <- built, lazy do
-    saved = 100 - round(100 * lazy["after"]["bytes"] / m["data_gzip_bytes"])
+    saved = 100 - round(100 * lazy["after"]["bytes"] / m["data_bytes"])
 
-    "| #{e.name} | #{Map.get(e, :fetch, "full")} | #{mib.(m["data_bytes"])} | #{mib.(m["data_gzip_bytes"])} | " <>
+    "| #{e.name} | #{Map.get(e, :fetch, "full")} | #{mib.(m["data_bytes"])} | #{mib.(m["full"]["after"]["bytes"])} | " <>
       "#{mib.(lazy["ready"]["bytes"])} | #{mib.(lazy["after"]["bytes"])} (#{lazy["after"]["requests"]} req.) | #{saved}% | " <>
       "#{:erlang.float_to_binary(m["full"]["ready"]["seconds"], decimals: 1)} s / " <>
       "#{:erlang.float_to_binary(lazy["ready"]["seconds"], decimals: 1)} s |"
@@ -195,9 +195,9 @@ if rows != [] do
     """
     ### Gallery downloads: full vs. lazy
 
-    Each packed example booted in Node from a local server (#{m["network"]["mbit"]} Mbit/s, #{m["network"]["latency_ms"]} ms per request) until its shell, then #{m["settle_s"]} s more. Full: all of NAME.data (a host that gzips it, like GitHub Pages, sends the gzip size). Lazy: the boot read set, then Range requests (not compressed). Saved: lazy after settling vs. full gzip. The boot read set comes from a Node boot like this one, so a browser fetches more in lazy mode when the app does more there (GL, clicks, the preview). Times depend on the runner's CPU.
+    Each packed example booted in Node from a local server (#{m["network"]["mbit"]} Mbit/s, #{m["network"]["latency_ms"]} ms per request) until its shell, then #{m["settle_s"]} s more. Both modes stream the boot read set first. Full then fetches the rest in the background; lazy fetches only what the guest reads. Saved: lazy after settling vs. all of NAME.data. The boot read set comes from a Node boot like this one, so a browser fetches more in lazy mode when the app does more there (GL, clicks, the preview). Times depend on the runner's CPU.
 
-    | Example | Gallery mode | Full (MiB) | Full gzip (MiB) | Lazy at shell (MiB) | Lazy after settle (MiB) | Saved | Shell full / lazy |
+    | Example | Gallery mode | Data (MiB) | Full after settle (MiB) | Lazy at shell (MiB) | Lazy after settle (MiB) | Saved | Shell full / lazy |
     |---|---|---|---|---|---|---|---|
     #{Enum.join(rows, "\n")}
     """

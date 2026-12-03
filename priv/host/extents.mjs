@@ -5,12 +5,18 @@
 // HttpBase, and the guest's writes go to a copy-on-write overlay in
 // IndexedDB.
 //
-// Two ways to fetch the data file:
-//   "full" (default): one streamed request for all of it, then Range
-//          requests if that fails.
-//   "lazy": stream only the boot read set (version 2 images keep it at the
-//          start of NAME.data), and fetch everything else with Range
-//          requests when the guest reads it.
+// Two ways to fetch the data file of a version 2 image (pack --boot), which
+// keeps the boot read set at its start:
+//   "full" (default): stream the boot read set, then fetch the rest in the
+//          background once the boot is quiet (Range requests of 4 MiB).
+//   "lazy": stream the boot read set, and fetch everything else with Range
+//          requests only when the guest reads it.
+// A version 1 image is streamed whole in one request.
+//
+// Only Range requests are used for version 2 images. A plain GET of the
+// whole file after the first Range request (HttpBase's prefetch of the
+// whole image) can come back from Chrome's cache as a 200 that ends after
+// the cached range; HttpBase then reads everything lazily in small pieces.
 
 /** A DiskBase that maps disk offsets onto the extents of a data file. */
 export class ExtentBase {
@@ -75,7 +81,7 @@ export async function openExtentDisk(sdk, url, { name = url, persist = true, fet
  * go to a copy-on-write overlay in IndexedDB under `name`.
  *
  * `fetch`: "full" or "lazy", for extent images (see the top of this file).
- * "lazy" on an image without a boot read set (version 1) fetches it all.
+ * An image without a boot read set (version 1) is always fetched whole.
  *
  * `seed`: replace the overlay with these blocks first ([block, data] pairs,
  * from a saved snapshot), so the disk is exactly as it was then.
@@ -93,11 +99,11 @@ export async function openDeviceDisk(sdk, { extents, image, name, persist = true
   if (extents) {
     const index = await (await fetch(url(`${extents}.json`), { cache: "no-cache" })).json();
     const dataSize = index.extents.reduce((sum, [, len]) => sum + len, 0);
-    const lazy = mode === "lazy" && index.version === 2 && index.boot > 0;
-    if (lazy) fetched = "lazy";
+    const boot = index.version === 2 && index.boot > 0 ? index.boot : 0;
+    if (boot && mode === "lazy") fetched = "lazy";
     http = await HttpBase.open(url(`${extents}.data`), {
-      prefetch: lazy ? index.boot : dataSize,
-      background: false,
+      prefetch: boot || dataSize,
+      background: boot && mode !== "lazy" ? dataSize : false,
       strict: true,
       log,
     });

@@ -19,9 +19,15 @@
 - Lazy downloads of packed images: `check --record FILE` writes the disk
   blocks a boot reads, `pack --boot FILE` puts them first in the `.data` file
   (extent index version 2), and the boot page with `?fetch=lazy` streams only
-  those and fetches the rest with Range requests. The gallery records and
-  packs every example this way, keeps the full download unless an example
-  sets `fetch: "lazy"`, and compares both modes in the CI job summary.
+  those and fetches the rest with Range requests when the guest reads it.
+  Without `?fetch=lazy`, the rest follows in the background. The gallery
+  records and packs every example this way, uses the lazy mode for examples
+  with `fetch: "lazy"`, and compares both modes in the CI job summary.
+- Boot page: the full download of a packed image never worked in Chrome on
+  GitHub Pages. After the first Range request, the plain GET of the whole
+  file came back from the cache cut off after 256 KiB, and the page read
+  everything in small lazy pieces. Images packed with `--boot` now use only
+  Range requests.
 - emerge_clock shows AM/PM in 12-hour mode. The label did not fit next to
   the dial before.
 
