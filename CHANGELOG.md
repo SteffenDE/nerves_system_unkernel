@@ -16,6 +16,14 @@
   through virgl when the page has WebGL2 (the second hand sweeps), else on
   Skia's CPU renderer through KMS. The gallery builds examples from
   `examples/` too, and shows emerge_clock with the large screen.
+- Lazy downloads of packed images: `check --record FILE` writes the disk
+  blocks a boot reads, `pack --boot FILE` puts them first in the `.data` file
+  (extent index version 2), and the boot page with `?fetch=lazy` streams only
+  those and fetches the rest with Range requests. The gallery records and
+  packs every example this way, keeps the full download unless an example
+  sets `fetch: "lazy"`, and compares both modes in the CI job summary.
+- emerge_clock shows AM/PM in 12-hour mode. The label did not fit next to
+  the dial before.
 
 ## v0.2.0
 

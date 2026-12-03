@@ -15,6 +15,10 @@ defmodule Mix.Tasks.Nerves.Unkernel.Check do
     * `--fail REGEX` - fail as soon as this matches
     * `--timeout SECONDS` - default 300
     * `--quiet` - do not print the console
+    * `--record FILE` - write the disk blocks the boot read to FILE, for
+      `mix nerves.unkernel.pack --boot`. Recording continues `--settle`
+      seconds (default 10) after the match. The guest gets the boot page's
+      display and GPU, so it reads what it reads on the page.
     * `--firmware PATH`, `--mem MIB`, `--net`, `--snapshot`, `--append ARGS` -
       as for `mix nerves.unkernel.run`
   """

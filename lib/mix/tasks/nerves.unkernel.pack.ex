@@ -11,9 +11,14 @@ defmodule Mix.Tasks.Nerves.Unkernel.Pack do
   The browser page in `priv/host/web/index.html` boots it with
   `?extents=app`.
 
+  With `--boot`, the blocks of a boot read set (`mix nerves.unkernel.check
+  --record`) come first in NAME.data. The page can then fetch only those at
+  boot and the rest when the guest reads it (`?extents=app&fetch=lazy`).
+
   ## Options
 
     * `-o NAME` - output path without extension (required)
+    * `--boot FILE` - a boot read set from `mix nerves.unkernel.check --record`
     * `--firmware PATH` - a .fw file or disk image (default: the app's firmware)
   """
   use Mix.Task

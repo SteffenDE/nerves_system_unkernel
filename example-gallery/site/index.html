@@ -57,6 +57,7 @@ try {
     const params = new URLSearchParams({ extents: e.firmware, title: e.title, gallery: "1", source: e.source });
     if (e.preview) params.set("preview", "1");
     if (e.screen) params.set("screen", e.screen);
+    if (e.fetch === "lazy") params.set("fetch", "lazy");
     const icon = el("span", { className: "card-icon" });
     icon.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${iconFor(e)}</svg>`;
     grid.append(
@@ -68,7 +69,7 @@ try {
           el("span", { className: "chip accent" }, e.language),
           ...(e.preview ? [el("span", { className: "chip" }, "Web page")] : []),
           ...(e.screen ? [el("span", { className: "chip" }, "Screen")] : []),
-          el("span", { className: "chip" }, `${(e.data_bytes / 1048576).toFixed(0)} MB`))));
+          el("span", { className: "chip" }, `${((e.fetch === "lazy" && e.boot_bytes ? e.boot_bytes : e.data_bytes) / 1048576).toFixed(0)} MB`))));
   }
 } catch (err) {
   grid.append(el("p", { className: "muted" }, `Could not load the example list: ${err.message}`));

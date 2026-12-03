@@ -16,8 +16,14 @@
 #      (`extra_files`) and text replacements (`replace`);
 #   2. runs `mix firmware`, after the example's host steps (`host_steps`,
 #      such as Phoenix's assets.deploy), with the example's `env`;
-#   3. boots it with `mix nerves.unkernel.check` until the shell starts;
-#   4. packs it with `mix nerves.unkernel.pack` into OUT_DIR/firmware/.
+#   3. boots it with `mix nerves.unkernel.check` until the shell starts,
+#      and records the disk blocks the boot read (`--record`);
+#   4. packs it with `mix nerves.unkernel.pack --boot` into OUT_DIR/firmware/,
+#      with the boot read set at the start of NAME.data;
+#   5. boots the packed example over a simulated network once per download
+#      mode, full and lazy (measure-fetch.mjs), and reports the bytes each
+#      one fetched. GALLERY_MEASURE_FETCH=0 skips this. `fetch: "lazy"` in
+#      examples.exs makes the gallery link use the lazy mode.
 #
 # Then it writes the static site to OUT_DIR: the gallery page, the boot page
 # from priv/host/web, the loader and the unkernel web SDK.
@@ -39,6 +45,7 @@ examples = if only == [], do: examples, else: Enum.filter(examples, &(&1.name in
 work = System.get_env("GALLERY_WORK_DIR") || Path.join(System.tmp_dir!(), "nerves-unkernel-gallery")
 File.mkdir_p!(work)
 File.mkdir_p!(Path.join(out_dir, "firmware"))
+measure? = System.get_env("GALLERY_MEASURE_FETCH") != "0"
 
 cmd = fn cmd, args, opts ->
   IO.puts("$ #{Enum.join([cmd | args], " ")}")
@@ -105,6 +112,9 @@ patch_project = fn dir, example ->
   File.rm(Path.join(dir, "mix.lock"))
 end
 
+# The unkernel SDK: the site ships its web build, measure-fetch.mjs uses it in Node.
+cmd!.("npm", ["ci", "--no-audit", "--no-fund"], cd: gallery)
+
 built =
   for example <- examples do
     IO.puts("\n== #{example.name}")
@@ -132,25 +142,72 @@ built =
     cmd!.("mix", ["deps.get"], cd: dir, env: env)
     cmd!.("mix", ["firmware"], cd: dir, env: env)
 
+    reads = Path.join(work, "#{example.name}.reads.json")
+
     cmd!.(
       "mix",
-      ["nerves.unkernel.check", "--expect", example.ready, "--timeout", "300", "--quiet"],
+      ["nerves.unkernel.check", "--expect", example.ready, "--timeout", "300", "--quiet", "--record", reads],
       cd: dir,
       env: env
     )
 
     name = Path.join([out_dir, "firmware", example.name])
-    cmd!.("mix", ["nerves.unkernel.pack", "-o", name], cd: dir, env: env)
+    cmd!.("mix", ["nerves.unkernel.pack", "-o", name, "--boot", reads], cd: dir, env: env)
+
+    fetch =
+      if measure? do
+        json = Path.join(work, "#{example.name}.fetch.json")
+
+        cmd!.(
+          "node",
+          ["measure-fetch.mjs", Path.join(out_dir, "firmware"), example.name, "--expect", example.ready, "--json", json],
+          cd: gallery
+        )
+
+        JSON.decode!(File.read!(json))
+      end
 
     Map.merge(example, %{
       data_bytes: File.stat!(name <> ".data").size,
-      firmware: "firmware/#{example.name}"
+      boot_bytes: JSON.decode!(File.read!(name <> ".json"))["boot"],
+      firmware: "firmware/#{example.name}",
+      measured: fetch
     })
+  end
+
+# The download comparison, in the CI job summary when there is one.
+mib = fn n -> :erlang.float_to_binary(n / 1_048_576, decimals: 1) end
+
+rows =
+  for %{measured: %{"lazy" => lazy} = m} = e <- built, lazy do
+    saved = 100 - round(100 * lazy["after"]["bytes"] / m["data_gzip_bytes"])
+
+    "| #{e.name} | #{Map.get(e, :fetch, "full")} | #{mib.(m["data_bytes"])} | #{mib.(m["data_gzip_bytes"])} | " <>
+      "#{mib.(lazy["ready"]["bytes"])} | #{mib.(lazy["after"]["bytes"])} (#{lazy["after"]["requests"]} req.) | #{saved}% | " <>
+      "#{:erlang.float_to_binary(m["full"]["ready"]["seconds"], decimals: 1)} s / " <>
+      "#{:erlang.float_to_binary(lazy["ready"]["seconds"], decimals: 1)} s |"
+  end
+
+if rows != [] do
+  m = Enum.find_value(built, & &1.measured)
+
+  summary =
+    """
+    ### Gallery downloads: full vs. lazy
+
+    Each packed example booted in Node from a local server (#{m["network"]["mbit"]} Mbit/s, #{m["network"]["latency_ms"]} ms per request) until its shell, then #{m["settle_s"]} s more. Full: all of NAME.data (a host that gzips it, like GitHub Pages, sends the gzip size). Lazy: the boot read set, then Range requests (not compressed). Saved: lazy after settling vs. full gzip. The boot read set comes from a Node boot like this one, so a browser fetches more in lazy mode when the app does more there (GL, clicks, the preview). Times depend on the runner's CPU.
+
+    | Example | Gallery mode | Full (MiB) | Full gzip (MiB) | Lazy at shell (MiB) | Lazy after settle (MiB) | Saved | Shell full / lazy |
+    |---|---|---|---|---|---|---|---|
+    #{Enum.join(rows, "\n")}
+    """
+
+    IO.puts("\n" <> summary)
+    if path = System.get_env("GITHUB_STEP_SUMMARY"), do: File.write!(path, summary, [:append])
   end
 
 # The site: gallery page, boot page, loader and the unkernel web SDK.
 host = Path.join(repo, "priv/host")
-cmd!.("npm", ["ci", "--no-audit", "--no-fund"], cd: gallery)
 sdk = Path.join(gallery, "node_modules/unkernel/dist")
 sdk_out = Path.join(out_dir, "unkernel")
 File.rm_rf!(sdk_out)
@@ -192,6 +249,8 @@ entries =
       "description" => e.description,
       "firmware" => e.firmware,
       "data_bytes" => e.data_bytes,
+      "boot_bytes" => e.boot_bytes,
+      "fetch" => Map.get(e, :fetch, "full"),
       "preview" => Map.get(e, :preview, false),
       "screen" => Map.get(e, :screen),
       "source" =>

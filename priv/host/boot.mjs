@@ -2,7 +2,7 @@
 // nerves-unkernel: run nerves_system_unkernel firmware in Node or a browser.
 //
 //   nerves-unkernel image app.fw -o app.img     write a disk image for HTTP hosts
-//   nerves-unkernel pack app.fw|app.img -o NAME  write NAME.data and NAME.json, a compact
+//   nerves-unkernel pack app.fw|app.img -o NAME [--boot READS.json]  write NAME.data and NAME.json, a compact
 //                                                image for static hosting (extents.mjs)
 //   nerves-unkernel run app.img|app.fw [opts]    boot in this terminal (Ctrl-] quits)
 //   nerves-unkernel serve app.img|app.fw [opts]  serve the browser page
@@ -17,15 +17,20 @@
 //                                                timeout or an early exit
 //
 // run options:   --mem MiB (512)  --snapshot  --net  --append ARGS  --sdk-kernel
-// check options: the run options, --fail REGEX, --timeout SECONDS (300), --quiet
+// check options: the run options, --fail REGEX, --timeout SECONDS (300), --quiet,
+//   --record FILE: write the disk blocks the boot read up to the match plus
+//   --settle SECONDS (10) to FILE, for `pack --boot`; the guest gets the boot
+//   page's display and GPU, so that it reads what it reads there
+// pack options: --boot FILE (a boot read set from check --record: its blocks
+//   come first in NAME.data, and the page can fetch the rest lazily)
 // snapshot options: --mem MiB (512), --settle SECONDS (4), --timeout SECONDS (300)
 // serve options: --host ADDR (127.0.0.1)  --port N (8080)  --log
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createKernel, directBackend, encodeSnapshot, openDisk } from "unkernel/node";
-import { fwToImage, packImage, writePrefetchHeader } from "./image.mjs";
+import { fwToImage, packImage, recordReads, writePrefetchHeader } from "./image.mjs";
 import { nervesBoot } from "./nerves-loader.mjs";
 import { serve } from "./serve.mjs";
 
@@ -34,7 +39,7 @@ const usage = `usage:
   nerves-unkernel pack app.fw|app.img -o NAME
   nerves-unkernel run app.img|app.fw [--mem MiB] [--snapshot] [--net] [--append ARGS] [--sdk-kernel]
   nerves-unkernel serve app.img|app.fw [--host ADDR] [--port N] [--log]
-  nerves-unkernel check app.img|app.fw --expect REGEX [--fail REGEX] [--timeout S] [--quiet] [run options]
+  nerves-unkernel check app.img|app.fw --expect REGEX [--fail REGEX] [--timeout S] [--quiet] [--record READS.json [--settle S]] [run options]
   nerves-unkernel snapshot app.img --expect REGEX -o NAME.snap.gz [--mem MiB] [--settle S] [--timeout S]`;
 
 function parse(argv) {
@@ -56,9 +61,11 @@ function diskImage(input) {
   return image;
 }
 
-async function boot(opts) {
+async function boot(opts, { record = false } = {}) {
   const image = diskImage(opts._[0]);
   const disk = await openDisk(image, { snapshot: !!opts.snapshot });
+  // Before the loader: its reads (the kernel) count too.
+  const reads = record ? recordReads(disk) : null;
   const boot = await nervesBoot(disk, { extra: opts.append ?? "", log: (m) => process.stderr.write(`[nerves-unkernel] ${m}\n`) });
   const kernel = opts["sdk-kernel"] ? undefined : boot.kernel;
   process.stderr.write(`[nerves-unkernel] slot ${boot.slot}, kernel from ${kernel ? "the image" : "the unkernel SDK"}: ${boot.cmdline}\n`);
@@ -70,7 +77,9 @@ async function boot(opts) {
     disks: [disk],
     memoryMiB: Number(opts.mem ?? 512),
     ...(opts.net ? { net: directBackend() } : {}),
+    ...(record ? { display: PAGE_DISPLAY, gpu: true } : {}),
   });
+  if (reads) vm.reads = reads;
   return vm;
 }
 
@@ -102,7 +111,7 @@ async function check(opts) {
   const fail = opts.fail ? new RegExp(opts.fail) : null;
   const timeoutMs = Number(opts.timeout ?? 300) * 1000;
   const started = Date.now();
-  const vm = await boot(opts);
+  const vm = await boot(opts, { record: !!opts.record });
   const decoder = new TextDecoder();
   let text = "";
 
@@ -123,6 +132,14 @@ async function check(opts) {
   });
 
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  if (outcome.ok && vm.reads) {
+    // Let the app start up past the match (a UI drawing its first frames).
+    await new Promise((r) => setTimeout(r, Number(opts.settle ?? 10) * 1000));
+    const ranges = vm.reads.ranges();
+    const bytes = ranges.reduce((sum, [, len]) => sum + len, 0);
+    writeFileSync(opts.record, JSON.stringify({ format: "nerves-unkernel-reads", version: 1, ranges }) + "\n");
+    process.stderr.write(`\n[nerves-unkernel] boot read ${(bytes / 1048576).toFixed(1)} MiB of the disk: ${opts.record}\n`);
+  }
   if (!outcome.ok && opts.quiet) {
     // --quiet hid the console; show its end so the failure can be diagnosed.
     process.stderr.write(`\n[nerves-unkernel] last console output:\n${text.slice(-2048)}\n`);
@@ -197,8 +214,11 @@ if (cmd === "image") {
   console.log(`${opts.out}: ${prefetch ? `prefetch ${(prefetch / 1048576).toFixed(1)} MiB` : "no erofs in partition 1, no prefetch header"}`);
 } else if (cmd === "pack") {
   if (!opts.out) throw new Error("pack: -o NAME is required");
-  const { size, dataSize } = packImage(diskImage(opts._[0]), opts.out);
-  console.log(`${opts.out}.data: ${(dataSize / 1048576).toFixed(1)} MiB of a ${(size / 1048576).toFixed(1)} MiB disk`);
+  const boot = opts.boot ? JSON.parse(readFileSync(opts.boot, "utf8")) : null;
+  if (boot && boot.format !== "nerves-unkernel-reads") throw new Error(`pack: ${opts.boot} is not a boot read set (check --record)`);
+  const { size, dataSize, bootSize } = packImage(diskImage(opts._[0]), opts.out, { boot: boot?.ranges });
+  const bootNote = boot ? `, boot set first: ${(bootSize / 1048576).toFixed(1)} MiB` : "";
+  console.log(`${opts.out}.data: ${(dataSize / 1048576).toFixed(1)} MiB of a ${(size / 1048576).toFixed(1)} MiB disk${bootNote}`);
 } else if (cmd === "run") {
   await run(opts);
 } else if (cmd === "snapshot") {

@@ -123,6 +123,8 @@ const { checkSupport, createKernel, resetHttpDisk, domCodeToLinux, BTN_LEFT } = 
 
 // ?img=URL      a raw disk image, read with Range requests (boot.mjs serve)
 // ?extents=NAME a compact image, NAME.json + NAME.data (boot.mjs pack; the gallery)
+// ?fetch=lazy   with ?extents: download only what the boot reads, the rest
+//               when the guest reads it (images packed with pack --boot)
 // ?title=TEXT   the page title; ?gallery=1 links the brand back to the gallery
 // ?source=URL   a GitHub link for the Source button
 // ?mem=MiB      guest memory (512)
@@ -218,12 +220,15 @@ if (restoreId) {
     term.writeln(`Could not load the saved snapshot: ${err.message}`);
   }
 }
-const { disk, store, identity } = await openDeviceDisk(sdk, {
+const { disk, store, identity, http } = await openDeviceDisk(sdk, {
   extents,
   image: extents ? undefined : image,
   name: diskName,
+  fetch: params.get("fetch") === "lazy" ? "lazy" : "full",
   seed: saved?.overlay,
 });
+// The HTTP disk's request and byte counts, for checks from the console.
+window.diskHttp = http;
 let restore = null;
 let restoredFrom = null;
 if (saved) {

@@ -14,6 +14,10 @@
 #   local        true: the project is examples/NAME in this repository, written
 #                for this system (no patches; its mix.lock is kept)
 #   screen       "large": the boot page starts with the large Screen panel
+#   fetch        "lazy": the boot page downloads only the blocks the boot read
+#                (recorded by build.exs) and the rest when the guest reads it;
+#                default "full": all of NAME.data. The CI job summary compares
+#                both for every example.
 #
 # hello_gpio and blinky use the system's virtual board (unkernel-hw): a
 # gpio-sim chip and LEDs, shown on the boot page. Examples that need other

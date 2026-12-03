@@ -280,6 +280,9 @@ mix nerves.unkernel.image -o app.img             # disk image that keeps changes
 mix nerves.unkernel.run --firmware app.img       # boot that image
 mix nerves.unkernel.serve --host 0.0.0.0         # browser page at http://HOST:8080/
 mix nerves.unkernel.pack -o site/app             # compact image for static hosting (app.data, app.json)
+mix nerves.unkernel.check --expect 'REGEX' --record reads.json
+mix nerves.unkernel.pack -o site/app --boot reads.json
+                                                 # the same, with the boot's blocks first (?fetch=lazy)
 mix nerves.unkernel.snapshot --firmware app.img --expect 'Interactive Elixir' -o app.snap.gz
                                                  # snapshot of the booted device, for instant starts
 ```
@@ -291,6 +294,14 @@ The browser page needs JSPI: Chrome or Edge 137+, Firefox 153+, or Safari 27+.
 It reads the image lazily over HTTP. The prefetch header written by `image`
 makes it fetch the boot set in one streamed request. Changes the device makes
 to its disk are kept in IndexedDB.
+
+A packed image (`pack`) is downloaded whole by default. `check --record FILE`
+writes the disk blocks a boot reads, up to the match and 10 s after it
+(`--settle`). `pack --boot FILE` puts these blocks at the start of the
+`.data` file. With `?fetch=lazy`, the page then streams only those blocks
+and fetches the rest with Range requests when the guest reads it. Range
+responses are not compressed, so a host that gzips the full download, such
+as GitHub Pages, saves a little on the full mode.
 
 For faster boots, start the release with `-mode interactive` instead of
 `-mode embedded` in the app's `rel/vm.args.eex`. Embedded mode loads every
@@ -317,12 +328,18 @@ key for this. A local build embeds yours.
 
 For each example, `build.exs` adds an `:unkernel` target to a copy of the
 project and switches the release to `-mode interactive`. It builds the
-firmware, boots it with `mix nerves.unkernel.check` and packs it with
-`mix nerves.unkernel.pack`. A fwup disk image is about 380 MB, mostly empty
-partitions. The packed `.data` file holds only the non-zero blocks, 20 to
-26 MB per example, so the site fits GitHub Pages. The boot page
-(`priv/host/web/index.html`) fetches it in one request and keeps the device's
-writes in IndexedDB.
+firmware, boots it with `mix nerves.unkernel.check --record` and packs it with
+`mix nerves.unkernel.pack --boot`. A fwup disk image is about 380 MB, mostly
+empty partitions. The packed `.data` file holds only the non-zero blocks,
+24 to 40 MB per example, so the site fits GitHub Pages. The boot page
+(`priv/host/web/index.html`) keeps the device's writes in IndexedDB.
+
+The boot page fetches the `.data` file in one request, or lazily for examples
+with `fetch: "lazy"` in `examples.exs` (see above). Any gallery link also
+takes `&fetch=lazy` by hand. `build.exs` then boots each packed example in
+Node over a simulated network (`measure-fetch.mjs`), once per mode, and
+writes a table of the bytes each mode fetched to the CI job summary.
+`GALLERY_MEASURE_FETCH=0` skips this.
 
 ## CI
 
