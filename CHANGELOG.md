@@ -21,8 +21,10 @@
   (extent index version 2), and the boot page with `?fetch=lazy` streams only
   those and fetches the rest with Range requests when the guest reads it.
   Without `?fetch=lazy`, the rest follows in the background. The gallery
-  records and packs every example this way, uses the lazy mode for examples
-  with `fetch: "lazy"`, and compares both modes in the CI job summary.
+  records and packs every example this way, links them in the lazy mode
+  (`fetch: "full"` in examples.exs opts out), and compares both modes in the
+  CI job summary. In CI, lazy mode fetched 39-48% less with the same boot
+  times.
 - Boot page: the full download of a packed image never worked in Chrome on
   GitHub Pages. After the first Range request, the plain GET of the whole
   file came back from the cache cut off after 256 KiB, and the page read

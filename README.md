@@ -333,10 +333,10 @@ empty partitions. The packed `.data` file holds only the non-zero blocks,
 24 to 40 MB per example, so the site fits GitHub Pages. The boot page
 (`priv/host/web/index.html`) keeps the device's writes in IndexedDB.
 
-The boot page fetches the boot blocks first and the rest of the `.data` file
-in the background, or only on demand for examples with `fetch: "lazy"` in
-`examples.exs` (see above). Any gallery link also
-takes `&fetch=lazy` by hand. `build.exs` then boots each packed example in
+Gallery links use the lazy mode: the boot page fetches the boot blocks
+first and the rest of the `.data` file only when the guest reads it (see
+above). An example with `fetch: "full"` in `examples.exs` fetches the rest in
+the background instead. `build.exs` then boots each packed example in
 Node over a simulated network (`measure-fetch.mjs`), once per mode, and
 writes a table of the bytes each mode fetched to the CI job summary.
 `GALLERY_MEASURE_FETCH=0` skips this.

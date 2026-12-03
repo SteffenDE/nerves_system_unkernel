@@ -22,8 +22,8 @@
 #      with the boot read set at the start of NAME.data;
 #   5. boots the packed example over a simulated network once per download
 #      mode, full and lazy (measure-fetch.mjs), and reports the bytes each
-#      one fetched. GALLERY_MEASURE_FETCH=0 skips this. `fetch: "lazy"` in
-#      examples.exs makes the gallery link use the lazy mode.
+#      one fetched. GALLERY_MEASURE_FETCH=0 skips this. Gallery links use
+#      the lazy mode unless the example sets `fetch: "full"` in examples.exs.
 #
 # Then it writes the static site to OUT_DIR: the gallery page, the boot page
 # from priv/host/web, the loader and the unkernel web SDK.
@@ -182,7 +182,7 @@ rows =
   for %{measured: %{"lazy" => lazy} = m} = e <- built, lazy do
     saved = 100 - round(100 * lazy["after"]["bytes"] / m["data_bytes"])
 
-    "| #{e.name} | #{Map.get(e, :fetch, "full")} | #{mib.(m["data_bytes"])} | #{mib.(m["full"]["after"]["bytes"])} | " <>
+    "| #{e.name} | #{Map.get(e, :fetch, "lazy")} | #{mib.(m["data_bytes"])} | #{mib.(m["full"]["after"]["bytes"])} | " <>
       "#{mib.(lazy["ready"]["bytes"])} | #{mib.(lazy["after"]["bytes"])} (#{lazy["after"]["requests"]} req.) | #{saved}% | " <>
       "#{:erlang.float_to_binary(m["full"]["ready"]["seconds"], decimals: 1)} s / " <>
       "#{:erlang.float_to_binary(lazy["ready"]["seconds"], decimals: 1)} s |"
@@ -250,7 +250,7 @@ entries =
       "firmware" => e.firmware,
       "data_bytes" => e.data_bytes,
       "boot_bytes" => e.boot_bytes,
-      "fetch" => Map.get(e, :fetch, "full"),
+      "fetch" => Map.get(e, :fetch, "lazy"),
       "preview" => Map.get(e, :preview, false),
       "screen" => Map.get(e, :screen),
       "source" =>
