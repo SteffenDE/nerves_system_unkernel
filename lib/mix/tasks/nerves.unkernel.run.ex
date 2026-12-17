@@ -19,7 +19,7 @@ defmodule Mix.Tasks.Nerves.Unkernel.Run do
     * `--snapshot` - keep writes to a disk image in memory
     * `--append ARGS` - extra kernel command line arguments
 
-  Requires Node.js 24 or later and fwup.
+  Requires Node.js 24.20 or later and fwup.
   """
   use Mix.Task
 

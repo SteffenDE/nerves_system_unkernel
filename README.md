@@ -83,10 +83,10 @@ instead.
 
 ### Root file system
 
-unkernel's kernel has erofs with zstd but no squashfs or f2fs. Its lz4
-decompression fails on reads, so Nerves' default erofs flags (lz4hc) do not
-work. `mix.exs` sets this default for apps through the Nerves 2.0 `nerves:`
-key:
+unkernel's kernel has erofs (zstd, lz4, lzma) and squashfs, but no f2fs.
+Before unkernel 0.3.0 its lz4 decompression failed on reads, so the system
+uses erofs with zstd, as unkernel's own distro images do. `mix.exs` sets this
+default for apps through the Nerves 2.0 `nerves:` key:
 
 ```elixir
 rootfs_type: {:erofs, ["-b", "4096", "-C", "131072", "-zzstd,level=15", "-T", "0", "-U", "00000000-0000-0000-0000-000000000000"]}
@@ -269,7 +269,7 @@ MIX_TARGET=unkernel mix firmware
 ```
 
 The system adds Mix tasks that boot the app's firmware on unkernel. They
-need Node.js 24 or later and fwup. On first use they install their Node
+need Node.js 24.20 or later and fwup. On first use they install their Node
 tools (`priv/host`) into `~/.cache/nerves_system_unkernel`.
 
 ```sh

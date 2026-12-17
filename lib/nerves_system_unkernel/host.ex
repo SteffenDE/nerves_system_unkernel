@@ -3,14 +3,16 @@ defmodule NervesSystemUnkernel.Host do
   Runs the Node host tools in `priv/host` (`boot.mjs`) for the
   `mix nerves.unkernel.*` tasks.
 
-  The tools need Node 24 or later and the `unkernel` npm package. On first
+  The tools need Node 24.20 or later and the `unkernel` npm package. On first
   use they are copied to a cache directory and installed there with
   `npm ci`, so the system's own directory can stay read-only. The cache
   lives in `$XDG_CACHE_HOME/nerves_system_unkernel` (default
   `~/.cache/nerves_system_unkernel`); `NERVES_UNKERNEL_CACHE_DIR` overrides it.
   """
 
-  @min_node_major 24
+  # The first Node release with JSPI (WebAssembly.Suspending) on by default.
+  @min_node "24.20.0"
+  @min_node_text "24.20"
   @tool_files ~w(boot.mjs image.mjs extents.mjs snapshots.mjs preview.mjs nerves-loader.mjs serve.mjs test-loader.mjs
                  package.json package-lock.json web/index.html web/styles.css web/vm-sw.js web/vm-ws.js)
 
@@ -85,13 +87,11 @@ defmodule NervesSystemUnkernel.Host do
   defp node!() do
     node =
       System.find_executable("node") ||
-        Mix.raise("Node.js #{@min_node_major} or later is required: `node` is not in PATH")
+        Mix.raise("Node.js #{@min_node_text} or later is required: `node` is not in PATH")
 
     {version, 0} = System.cmd(node, ["--version"])
-    major = version |> String.trim_leading("v") |> String.split(".") |> hd() |> String.to_integer()
-
-    if major < @min_node_major do
-      Mix.raise("Node.js #{@min_node_major} or later is required, found #{String.trim(version)}")
+    if Version.compare(version |> String.trim() |> String.trim_leading("v"), @min_node) == :lt do
+      Mix.raise("Node.js #{@min_node_text} or later is required, found #{String.trim(version)}")
     end
 
     node

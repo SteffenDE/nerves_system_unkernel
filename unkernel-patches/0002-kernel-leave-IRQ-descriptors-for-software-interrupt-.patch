@@ -1,22 +1,33 @@
-From a98b26872d8f6cc266c07c25e18cc18cf1208ab0 Mon Sep 17 00:00:00 2001
+From 6fdbe54c7c5f62f132d862422eb6d5a6a35e1928 Mon Sep 17 00:00:00 2001
 From: nerves_system_unkernel <nerves@invalid>
 Date: Sat, 28 Nov 2026 12:02:10 +0000
 Subject: [PATCH] kernel: leave IRQ descriptors for software interrupt domains
 
-Adds kernel/patches/linux/0057: NR_IRQS 96 with the wasm irq_chip only on
+Adds kernel/patches/linux/wasm-leave-IRQ-descriptors-for-software-interrupt-do.patch
+(listed in series): NR_IRQS 96 with the wasm irq_chip only on
 the 32 host IRQs, so gpio-sim's simulated line interrupts (and other
 software irq domains) can allocate descriptors. Before, edge detection on
 gpio-sim lines failed with -ENXIO.
 ---
+ kernel/patches/linux/series                   |  1 +
  ...escriptors-for-software-interrupt-do.patch | 54 +++++++++++++++++++
- 1 file changed, 54 insertions(+)
- create mode 100644 kernel/patches/linux/0057-wasm-leave-IRQ-descriptors-for-software-interrupt-do.patch
+ 2 files changed, 55 insertions(+)
+ create mode 100644 kernel/patches/linux/wasm-leave-IRQ-descriptors-for-software-interrupt-do.patch
 
-diff --git a/kernel/patches/linux/0057-wasm-leave-IRQ-descriptors-for-software-interrupt-do.patch b/kernel/patches/linux/0057-wasm-leave-IRQ-descriptors-for-software-interrupt-do.patch
+diff --git a/kernel/patches/linux/series b/kernel/patches/linux/series
+index d7747f7..3a96321 100644
+--- a/kernel/patches/linux/series
++++ b/kernel/patches/linux/series
+@@ -44,3 +44,4 @@ wasm-kwserial-serial-ports-of-the-JavaScript-host.patch
+ wasm-kwbt-a-Bluetooth-HCI-transport-to-the-JavaScrip.patch
+ wasm-kwusb-a-USB-host-controller-served-by-the-JavaS.patch
+ wasm-add-kw_defconfig.patch
++wasm-leave-IRQ-descriptors-for-software-interrupt-do.patch
+diff --git a/kernel/patches/linux/wasm-leave-IRQ-descriptors-for-software-interrupt-do.patch b/kernel/patches/linux/wasm-leave-IRQ-descriptors-for-software-interrupt-do.patch
 new file mode 100644
 index 0000000..72df06e
 --- /dev/null
-+++ b/kernel/patches/linux/0057-wasm-leave-IRQ-descriptors-for-software-interrupt-do.patch
++++ b/kernel/patches/linux/wasm-leave-IRQ-descriptors-for-software-interrupt-do.patch
 @@ -0,0 +1,54 @@
 +From 83f33c4031e2938a061a1a19be3d11a56fc591dc Mon Sep 17 00:00:00 2001
 +From: nerves_system_unkernel <nerves@invalid>
@@ -73,5 +84,5 @@ index 0000000..72df06e
 +2.53.0
 +
 -- 
-2.53.0
+2.47.3
 

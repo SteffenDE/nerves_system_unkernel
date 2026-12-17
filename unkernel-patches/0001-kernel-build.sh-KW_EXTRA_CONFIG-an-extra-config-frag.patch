@@ -1,4 +1,4 @@
-From c6f8315c5225b122e1550bdb47c38827a205c79c Mon Sep 17 00:00:00 2001
+From e4b42eb63e904436c23eccdb52afc0da22d2152b Mon Sep 17 00:00:00 2001
 From: nerves_system_unkernel <nerves_system_unkernel@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 10:05:58 +0000
 Subject: [PATCH] kernel/build.sh: KW_EXTRA_CONFIG, an extra config fragment
@@ -12,10 +12,10 @@ kernels and verified by check_config.
  1 file changed, 10 insertions(+)
 
 diff --git a/kernel/build.sh b/kernel/build.sh
-index 5871809..8ef00a5 100755
+index 61da061..620f431 100755
 --- a/kernel/build.sh
 +++ b/kernel/build.sh
-@@ -98,6 +98,8 @@
+@@ -102,6 +102,8 @@
  #   KOUT=dir       UP kernel build output (default: vendor/build/kernel)
  #   KOUT_SMP=dir   SMP kernel build output (default: vendor/build/kernel-smp)
  #   LINUX_REPO=url where a fresh kernel tree fetches $LINUX_BASE from (default: kernel.org)
@@ -24,9 +24,9 @@ index 5871809..8ef00a5 100755
  #   WASM_OPT=path  wasm-opt for the 32-bit lowering (default: vendor/toolchain/binaryen,
  #                  then PATH); `lower` redoes only that step on existing vmlinux files
  set -euo pipefail
-@@ -335,6 +337,14 @@ build_kernel() {
- 	fi
- 	[ -x "$toolchain/wasm-ld" ] || build_toolchain
+@@ -363,6 +365,14 @@ build_kernel() {
+ 	[ -x "$toolchain/wasm-ld" ] && [ "$(cat "$toolchain/.llvm-patches" 2>/dev/null)" = "$(llvm_patches_sum)" ] ||
+ 		build_toolchain
  	prepare_kernel_tree
 +	# KW_EXTRA_CONFIG: one more config fragment, last, copied into the tree's
 +	# arch/wasm/configs/ (only when it changed, so an unchanged one does not
@@ -40,5 +40,5 @@ index 5871809..8ef00a5 100755
  	kwemu="$(kwemu_obj "$variant")" || exit 1
  	local make_cmd=(make -C "$ksrc" O="$out" ARCH=wasm
 -- 
-2.53.0
+2.47.3
 

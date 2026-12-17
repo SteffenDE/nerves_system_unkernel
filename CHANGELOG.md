@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- unkernel updated to d972500 (past 0.3.0-261211): Linux 7.3.8, a faster
+  JIT, lz4 erofs and squashfs that read back, and the GL and Vulkan host
+  assets from 0.3.0-261211-8c60aa6. Upstream's kernel patches are now applied
+  from a `series` file, so the IRQ descriptor patch is listed there. The
+  host tools need Node.js 24.20 or later (JSPI on by default).
 - Boot page: a virtio-gpu device (`/dev/dri/card0`, KMS with dumb buffers)
   besides `/dev/fb0`; `?gpu=0` leaves it out. The Screen panel can be made
   larger (button, or `?screen=large`).

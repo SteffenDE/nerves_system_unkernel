@@ -9,7 +9,7 @@
     "nerves-unkernel": "./boot.mjs"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24.20"
   },
   "dependencies": {
     "unkernel": "https://github.com/SteffenDE/nerves_system_unkernel/releases/download/unkernel-3b71fa563782-efec167f/unkernel-sdk-3b71fa563782-efec167f.tgz"

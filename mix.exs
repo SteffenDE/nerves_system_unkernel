@@ -10,9 +10,9 @@ defmodule NervesSystemUnkernel.MixProject do
 
   # The root file system that `mix firmware` builds for this system.
   #
-  # unkernel's kernel has erofs with zstd, but no squashfs, and its lz4
-  # decompression fails, so Nerves' default erofs flags (lz4hc) do not work.
-  # These match unkernel's own distro images, without -Efragments: with
+  # erofs with zstd, as unkernel's own distro images use (before unkernel
+  # 0.3.0, its lz4 decompression failed, so Nerves' default erofs flags,
+  # lz4hc, did not work). These match those images, without -Efragments: with
   # erofs-utils 1.8.6 that produced files that read back corrupted.
   @rootfs_type {:erofs,
                 ["-b", "4096", "-C", "131072", "-zzstd,level=15", "-T", "0", "-U",
