@@ -3,6 +3,6 @@
   "private": true,
   "description": "Pins the unkernel web SDK that the gallery site ships",
   "dependencies": {
-    "unkernel": "https://github.com/SteffenDE/nerves_system_unkernel/releases/download/unkernel-d972500a9135-f84b1024/unkernel-sdk-d972500a9135-f84b1024.tgz"
+    "unkernel": "https://github.com/SteffenDE/nerves_system_unkernel/releases/download/unkernel-d972500a9135-314082fa/unkernel-sdk-d972500a9135-314082fa.tgz"
   }
 }
