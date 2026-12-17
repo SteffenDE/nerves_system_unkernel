@@ -21,7 +21,7 @@
 #   unkernel-<key>.wasm      the UP kernel bundle (kernel, base initramfs with
 #                            kwbox, command line); package/unkernel strips it
 #   unkernel-sdk-<key>.tgz   the JavaScript SDK built from the same commit
-#                            (npm pack), version 0.2.0-nerves.<key>
+#                            (npm pack), version <unkernel's version>-nerves.<key>
 #
 # CI publishes both as the GitHub release `unkernel-<key>`. The kernel and
 # the SDK must come from the same commit: the kernel imports host functions
@@ -133,7 +133,7 @@ cmd_build() {
 	assets="$work/host-assets"
 	rm -rf "$assets" && mkdir -p "$assets"
 	(cd "$assets" && npm pack -q "$(grep -v '^#' "$patches/host-assets" | head -1)" >/dev/null && tar -xzf unkernel-*.tgz)
-	version="0.2.0-nerves.$k"
+	version="$(node -p 'require("./package.json").version')-nerves.$k"
 	pnpm install --frozen-lockfile
 	npm pkg set version="$version"
 	UNKERNEL_GL="$assets/package/dist" UNKERNEL_VK="$assets/package/dist/kwvk-naga.wasm" pnpm build
