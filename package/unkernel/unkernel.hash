@@ -1,3 +1,3 @@
 # The upstream release, used while unkernel.lock does not exist. Builds
 # pinned by unkernel.lock are checked against its wasm_sha256 instead.
-sha256  4ead0694038670fb1530feb3a2f462dc84e4077e875296d72d8d79211f53e098  unkernel-up.wasm
+sha256  00c447f7a6ff672b773d002b7e917982f436cf188a5a858f680d78798e084b69  unkernel-up.wasm

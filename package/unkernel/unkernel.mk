@@ -19,7 +19,7 @@ UNKERNEL_SOURCE = unkernel-$(UNKERNEL_VERSION).wasm
 # it against unkernel.lock's wasm_sha256 instead.
 BR_NO_CHECK_HASH_FOR += $(UNKERNEL_SOURCE)
 else
-UNKERNEL_VERSION = 0.2.0-261127-3b71fa5
+UNKERNEL_VERSION = 0.3.0-261211-8c60aa6
 UNKERNEL_SITE = https://github.com/pithings/unkernel/releases/download/v$(UNKERNEL_VERSION)
 UNKERNEL_SOURCE = unkernel-up.wasm
 endif

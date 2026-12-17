@@ -94,7 +94,7 @@ defmodule NervesSystemUnkernel.MixProject do
   defp deps do
     [
       {:nerves, "~> 2.0 or ~> 2.0.0-pre", runtime: false},
-      {:nerves_system_br, "1.35.5", runtime: false},
+      {:nerves_system_br, "1.36.1", runtime: false},
       {:nerves_toolchain_aarch64_nerves_linux_gnu, "~> 15.3.0", runtime: false},
       {:nerves_system_linter, "~> 0.4", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.34", only: :docs, runtime: false}

@@ -7,6 +7,8 @@
   assets from 0.3.0-261211-8c60aa6. Upstream's kernel patches are now applied
   from a `series` file, so the IRQ descriptor patch is listed there. The
   host tools need Node.js 24.20 or later (JSPI on by default).
+- nerves_system_br 1.36.1: Buildroot 2026.11 (Mesa 26.2.8) and Erlang/OTP
+  29.2.
 - Boot page: a virtio-gpu device (`/dev/dri/card0`, KMS with dumb buffers)
   besides `/dev/fb0`; `?gpu=0` leaves it out. The Screen panel can be made
   larger (button, or `?screen=large`).
