@@ -5,7 +5,7 @@ built with it boots on [unkernel](https://github.com/pithings/unkernel): Linux
 compiled to WebAssembly, with an aarch64 CPU emulator (kwemu) that runs the
 Nerves user space unmodified.
 
-**Status: prototype (v0.2.0).** The system builds and boots in Node and in
+**Status: prototype (v0.3.0).** The system builds and boots in Node and in
 browsers; see [Verification](#verification) and the
 [example gallery](https://steffende.github.io/nerves_system_unkernel/).
 
@@ -257,7 +257,7 @@ the prebuilt system from the release with that tag.
 
 ```elixir
 {:nerves_system_unkernel,
- github: "SteffenDE/nerves_system_unkernel", tag: "v0.2.0", runtime: false, targets: :unkernel}
+ github: "SteffenDE/nerves_system_unkernel", tag: "v0.3.0", runtime: false, targets: :unkernel}
 ```
 
 Add `:unkernel` to the app's targets (`@all_targets` in the nerves_examples
